@@ -1395,3 +1395,87 @@ a.sp-linha:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--bord
   .topo .marca > span { white-space: nowrap; }
 }
 .lateral-pe .avatar, .conta-op .avatar, .topo-conta .avatar { font-size: .78rem; letter-spacing: .02em; }
+
+/* =====================================================================
+   TIPOGRAFIA — regras da skill type-taste (Murat Alpay), adaptadas:
+   mantém a Inter e as cores do site; muda só hierarquia, pesos e os "pisos".
+   ===================================================================== */
+:root { --text-2: #3b3e48; }
+:root[data-theme="dark"] { --text-2: #d4d4db; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --text-2: #d4d4db; } }
+
+/* Inter variável: pesos intermediários de verdade, nada "engrossado" pelo navegador */
+body { font-synthesis: none; font-optical-sizing: auto; }
+/* hierarquia: título na cor mais forte, texto corrido um tom abaixo, detalhes no cinza */
+p, li, dd { color: var(--text-2); }
+.sub, .hint, small { color: var(--muted); }
+p, li, dd, .sub, .hint { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
+/* pesos mais leves (antes 700–800 em quase tudo): o destaque vem do tom e do tamanho */
+h1 { font-weight: 650; letter-spacing: -.022em; }
+h2 { font-weight: 600; letter-spacing: -.01em; }
+th, .nav-titulo, .campo > span { font-weight: 550; }
+.lateral .marca > span { font-weight: 700; }
+.marca small, .lateral .marca small { font-weight: 500; }
+b, strong { font-weight: 620; }
+/* números grandes de dinheiro continuam fortes: são o que se lê primeiro */
+.sp-saldo strong, .vg strong, .kpi-pill strong, .cv-valor strong { font-weight: 700; letter-spacing: -.015em; }
+
+/* selo laranja (gastos sem categoria): branco em laranja claro tinha contraste 2,8:1 */
+.badge { background: #c2410c; }
+
+/* celular: campo com menos de 16px faz o iPhone dar zoom na tela ao tocar */
+@media (max-width: 900px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; }
+}
+/* textos longos (descrição do banco, e-mail) quebram em vez de vazar da caixa */
+.lanc-txt, .conta-op-txt, .tela-item span, .vg > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* "Segure para excluir" — adaptado de UI Moments (MIT) — https://github.com/guanmo-ai/ui-moments — © 2026 guanmo-ai */
+.segurar {
+  position: relative; display: inline-grid; place-items: center; min-width: 124px; height: 42px; padding: 0 1rem;
+  border: 1px solid color-mix(in srgb, var(--neg) 35%, var(--border)); border-radius: 999px;
+  background: var(--surface); color: var(--neg); font: inherit; font-size: .9rem; font-weight: 600;
+  overflow: visible; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
+  transition: min-width .45s cubic-bezier(.3, 1.4, .5, 1), transform .2s, background .25s, color .25s;
+  isolation: isolate;
+}
+.segurar::before { content: ""; position: absolute; inset: 0; border-radius: inherit; overflow: hidden; z-index: -1; }
+.segurar-fill { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, var(--neg) 18%, transparent); transform-origin: left center; transform: scaleX(0); z-index: -1; }
+.segurar-rotulo { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; transition: opacity .2s, filter .2s; }
+.segurar-rotulo svg { width: 16px; height: 16px; flex: none; }
+.segurar-ok { position: absolute; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset .35s ease .15s; }
+.segurar[data-segurando] { transform: scale(.965); }
+.segurar[data-feito] { min-width: 42px; background: var(--neg); color: #fff; cursor: default; }
+.segurar[data-feito] .segurar-rotulo { opacity: 0; filter: blur(3px); }
+.segurar[data-feito] .segurar-fill { opacity: 0; }
+.segurar[data-feito] .segurar-ok { stroke-dashoffset: 0; }
+.segurar:focus-visible { outline: 2px solid var(--neg); outline-offset: 2px; }
+.segurar-dica { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: .75rem; font-weight: 500; color: var(--muted); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.segurar-dica[data-show] { opacity: 1; }
+.segurar.pequeno { min-width: 96px; height: 34px; font-size: .82rem; padding: 0 .75rem; }
+.segurar.pequeno[data-feito] { min-width: 34px; }
+@media (prefers-reduced-motion: reduce) { .segurar, .segurar-ok, .segurar-rotulo { transition: none; } }
+
+/* Avisos do mês: cada número vira uma frase com o que fazer */
+.avisos-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: .6rem; }
+.aviso-item { display: flex; align-items: center; gap: .75rem; padding: .7rem .8rem; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-2); text-decoration: none; font-size: .9rem; line-height: 1.45;
+  border-inline-start: 3px solid var(--tom, var(--accent)); transition: transform .12s, border-color .12s, box-shadow .12s; }
+.aviso-item:hover { transform: translateY(-1px); box-shadow: var(--shadow-hover); }
+.aviso-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aviso-item b { color: var(--text); font-weight: 600; }
+.aviso-item.alerta { --tom: var(--neg); }
+.aviso-item.bom { --tom: var(--pos); }
+.aviso-item.info { --tom: #f59e0b; }
+.aviso-ic { flex: none; width: 40px; height: 40px; }
+.aviso-txt { flex: 1; min-width: 0; text-wrap: pretty; }
+.aviso-item .vg-seta { position: static; margin-inline-start: auto; }
+
+/* Primeiros passos com barra de progresso */
+.barra-passos { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--border); }
+.barra-passos span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .6s cubic-bezier(.3, 1, .4, 1); }
+.checklist .check { font-size: .8rem; font-weight: 600; color: var(--muted); }
+.checklist li.feito .check { color: var(--accent-ink, #fff); }
+.checklist li.proximo .check { border-color: var(--accent); color: var(--accent); }
+.checklist li:not(.feito):not(.proximo) { opacity: .7; }

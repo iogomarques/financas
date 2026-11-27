@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261119200940';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261119200940';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261119200940';
-import { lerPlanilha } from './importer.js?v=20261119200940';
-import { lerExtrato, normDesc } from './extrato.js?v=20261119200940';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261119200940';
-import { ILUSTRA } from './ilustra.js?v=20261119200940';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261127101220';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261127101220';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261127101220';
+import { lerPlanilha } from './importer.js?v=20261127101220';
+import { lerExtrato, normDesc } from './extrato.js?v=20261127101220';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261127101220';
+import { ILUSTRA } from './ilustra.js?v=20261127101220';
 
 const app = document.getElementById('app');
 const S = {
@@ -22,6 +22,71 @@ function toast(msg, tipo = 'ok') {
   t.className = `show ${tipo}`;
   clearTimeout(toast._t);
   toast._t = setTimeout(() => (t.className = ''), 3200);
+}
+
+/* ---- "Segure para excluir": confirmação sem janela de aviso.
+   Adaptado de UI Moments (MIT) — https://github.com/guanmo-ai/ui-moments — © 2026 guanmo-ai */
+const ICON_LIXO = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2m-6.5 0 .7 10h7.6l.7-10M8.5 9v4.5m3-4.5v4.5"/></svg>';
+function btnSegurar(rotulo, attrs = '', extra = '') {
+  return `<button type="button" class="segurar ${extra}" ${attrs} title="Segure o botão para ${rotulo.toLowerCase()}">
+    <span class="segurar-fill" aria-hidden="true"></span>
+    <span class="segurar-rotulo">${ICON_LIXO}<span>${rotulo}</span></span>
+    <svg class="segurar-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    <span class="segurar-dica" aria-live="polite"></span>
+  </button>`;
+}
+/** Liga o botão: segurar ~1 s (mouse, dedo, Enter ou Espaço) confirma; soltar antes desfaz. */
+function segurarParaConfirmar(btn, aoConfirmar) {
+  const fill = btn.querySelector('.segurar-fill');
+  const rotulo = btn.querySelector('.segurar-rotulo');
+  const dica = btn.querySelector('.segurar-dica');
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DURACAO = 1000;
+  let anim = null, tremor = null, inicio = 0, tDica;
+  const avisar = (txt) => {
+    clearTimeout(tDica);
+    dica.textContent = txt;
+    dica.toggleAttribute('data-show', !!txt);
+    if (txt) tDica = setTimeout(() => dica.removeAttribute('data-show'), 1600);
+  };
+  const comecar = () => {
+    if (btn.dataset.feito !== undefined || anim?.playbackRate > 0) return;
+    inicio = performance.now();
+    btn.dataset.segurando = '';
+    if (anim) anim.updatePlaybackRate(1);
+    else {
+      anim = fill.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: DURACAO, easing: 'cubic-bezier(.45,0,.6,1)', fill: 'forwards' });
+      anim.onfinish = terminou;
+    }
+    anim.play();
+    if (!calmo) tremor = rotulo.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-.6px)' }, { transform: 'translateX(.6px)' }, { transform: 'translateX(0)' }], { duration: 110, iterations: Infinity, delay: DURACAO * 0.55 });
+  };
+  const soltar = () => {
+    if (!anim || anim.playbackRate < 0 || btn.dataset.feito !== undefined) return;
+    delete btn.dataset.segurando;
+    tremor?.cancel();
+    if (performance.now() - inicio < 260) avisar('Segure o botão para confirmar');
+    anim.updatePlaybackRate(calmo ? -100 : -3.2);
+  };
+  function terminou() {
+    if (anim.playbackRate < 0) { anim.cancel(); anim = null; return; }
+    tremor?.cancel();
+    delete btn.dataset.segurando;
+    btn.dataset.feito = '';
+    btn.setAttribute('aria-label', 'Confirmado');
+    setTimeout(aoConfirmar, calmo ? 0 : 380); // deixa ver o ✓ antes de sumir
+  }
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    btn.setPointerCapture(e.pointerId);
+    comecar();
+  });
+  for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(tipo, soltar);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); comecar(); } });
+  btn.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); soltar(); } });
+  btn.addEventListener('blur', soltar);
+  btn.addEventListener('click', (e) => e.preventDefault()); // um clique rápido não confirma
 }
 
 const cls = (v) => (v === null || v === undefined ? '' : v < 0 ? 'neg' : v > 0 ? 'pos' : '');
@@ -1590,7 +1655,7 @@ function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'desp
         ${existente?.origem === 'extrato' ? `<p class="hint">Veio do extrato${existente.conta ? ` (${esc(existente.conta)})` : ''}. Se importar o mesmo extrato de novo, ele não será repetido.</p>` : ''}
       </div>
       <footer>
-        ${existente ? '<button type="button" class="btn perigo" data-a="excluir">Excluir</button>' : '<span></span>'}
+        ${existente ? btnSegurar('Excluir', 'data-a="excluir"') : '<span></span>'}
         <div class="direita">
           <button type="button" class="btn" data-a="cancelar">Cancelar</button>
           ${existente ? '' : '<button type="button" class="btn" data-a="mais">Salvar e lançar outro</button>'}
@@ -1710,8 +1775,8 @@ function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'desp
   });
   dlg.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
-  dlg.querySelector('[data-a="excluir"]')?.addEventListener('click', async () => {
-    if (!confirm(`Excluir "${existente.descricao}" (${fmtBRL(existente.valor)})?`)) return;
+  const btnExcluir = dlg.querySelector('[data-a="excluir"]');
+  if (btnExcluir) segurarParaConfirmar(btnExcluir, async () => {
     try {
       await S.store.deleteLancamento(existente.id);
       S.data.lancamentos = S.data.lancamentos.filter((x) => x.id !== existente.id);
@@ -2036,6 +2101,123 @@ function chipVariacao(v, ref, menorMelhor = false) {
   return `<span class="chip-var ${bom ? 'bom' : 'ruim'}">${p >= 0 ? '↗' : '↘'} ${Math.abs(Math.round(p * 100))}% vs mês anterior</span>`;
 }
 
+/* ===================================================== avisos do mês
+   Em vez de só mostrar números, diz o que eles significam e o que fazer
+   (princípio "informação sem contexto é ruído" — Revenue-Centric Design, Richard @richardrx). */
+function avisosDoMes(ano, mes, t, tAnt) {
+  const avisos = [];
+  const pa = anterior(ano, mes);
+  const nomeMesAnt = MESES[pa.mes - 1].toLowerCase();
+  const hoje = isoHoje();
+  const ehMesAtual = hoje.startsWith(`${ano}-${pad2(mes)}`);
+  const sm = `/${ano}/${mes}`;
+
+  // 1) Fatura do cartão: vencendo logo, ou vencida sem pagamento encontrado
+  for (const c of cartoesCredito()) {
+    const f = faturaDoMes(c, ano, mes);
+    if (!f || f.total <= 0) continue;
+    const nome = esc(c.banco ? `${c.banco}${c.nome && c.nome !== c.banco ? ` (${c.nome})` : ''}` : c.nome);
+    const dias = Math.round((new Date(`${f.venc}T12:00`) - new Date(`${hoje}T12:00`)) / 864e5);
+    if (f.status === 'vencida') {
+      avisos.push({ tom: 'alerta', img: 'cartoes', ordem: 0, link: `#/cartoes${sm}/${c.id}`,
+        txt: `<b>Fatura do ${nome} sem pagamento encontrado.</b> Venceu dia ${fmtDia(f.venc)}: ${fmtBRL(f.total)}. Se já pagou, importe o extrato da conta que pagou.` });
+    } else if (f.status !== 'paga' && dias >= 0 && dias <= 10) {
+      avisos.push({ tom: dias <= 3 ? 'alerta' : 'info', img: 'cartoes', ordem: 1, link: `#/cartoes${sm}/${c.id}`,
+        txt: `<b>Fatura do ${nome} vence ${dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`}</b> (dia ${fmtDia(f.venc)}): ${fmtBRL(f.total)}.` });
+    }
+  }
+
+  // 2) Sobrou ou faltou no mês
+  if (t.receitas > 0 || t.despesas > 0) {
+    if (t.balanco < 0) {
+      avisos.push({ tom: 'alerta', img: 'saiu', ordem: 2, link: `#/lancamentos${sm}/despesas`,
+        txt: `<b>Saiu ${fmtBRL(-t.balanco)} a mais do que entrou</b> neste mês. Veja quais gastos pesaram mais.` });
+    } else if (t.receitas > 0) {
+      const pct = Math.round((t.balanco / t.receitas) * 100);
+      avisos.push({ tom: 'bom', img: 'cofrinho', ordem: 5, link: `#/graficos${sm}`,
+        txt: `<b>Sobraram ${fmtBRL(t.balanco)}</b>: ${pct}% do que entrou ${ehMesAtual ? 'até agora' : 'no mês'}.` });
+    }
+  }
+
+  // 3) Gastos em relação ao mês anterior, com a categoria que mais mudou
+  if (tAnt.despesas > 0 && t.despesas > 0) {
+    const p = (t.despesas - tAnt.despesas) / tAnt.despesas;
+    if (Math.abs(p) >= 0.05) {
+      const porClasse = (lista) => lista.filter((l) => l.destino === 'despesa').reduce((m, l) => {
+        const k = raizClasse(classePorId(l.classe_id))?.id || '';
+        m.set(k, (m.get(k) || 0) + l.valor); return m;
+      }, new Map());
+      const agora = porClasse(t.doMes), antes = porClasse(tAnt.doMes);
+      let maior = null;
+      for (const [k, v] of agora) {
+        const d = v - (antes.get(k) || 0);
+        if (k && (!maior || (p > 0 ? d > maior.d : d < maior.d))) maior = { k, d };
+      }
+      const detalhe = maior && Math.abs(maior.d) >= 1
+        ? ` O que mais ${p > 0 ? 'subiu' : 'caiu'}: ${esc(classePorId(maior.k)?.nome || '')} (${p > 0 ? '+' : '−'}${fmtBRL(Math.abs(maior.d))}).` : '';
+      avisos.push(p > 0
+        ? { tom: p >= 0.2 ? 'alerta' : 'info', img: 'grafico', ordem: 3, link: `#/graficos${sm}`, txt: `<b>Os gastos subiram ${Math.round(p * 100)}%</b> em relação a ${nomeMesAnt}.${detalhe}` }
+        : { tom: 'bom', img: 'grafico', ordem: 4, link: `#/graficos${sm}`, txt: `<b>Os gastos caíram ${Math.round(-p * 100)}%</b> em relação a ${nomeMesAnt}.${detalhe}` });
+    }
+  }
+
+  // 4) Parcelas que terminam neste mês: quanto fica livre a partir do próximo
+  const ultimas = t.doMes.filter((l) => l.destino === 'despesa' && l.parcelas && l.parcela === l.parcelas);
+  if (ultimas.length) {
+    const livre = ultimas.reduce((s, l) => s + l.valor, 0);
+    const prox = MESES[mes % 12].toLowerCase();
+    const nomes = ultimas.slice(0, 2).map((l) => esc(l.descricao.replace(/\s*(PARC(ELA)?\.?\s*)?\d{1,2}\s*\/\s*\d{1,2}\s*$/i, '').trim())).join(', ');
+    avisos.push({ tom: 'bom', img: 'calendario', ordem: 6, link: `#/cartoes${sm}`,
+      txt: `<b>${ultimas.length === 1 ? 'Uma parcela termina' : `${ultimas.length} parcelas terminam`} este mês</b> (${nomes}${ultimas.length > 2 ? '…' : ''}). A partir de ${prox}, ${fmtBRL(livre)} a menos por mês.` });
+  }
+
+  return avisos.sort((a, b) => a.ordem - b.ordem).slice(0, 4);
+}
+
+function blocoAvisos(avisos) {
+  if (!avisos.length) return '';
+  return `<section class="card avisos-mes" aria-label="Avisos do mês">
+    ${tituloCard('O que mudou neste mês', 'Os números do mês, explicados. Clique para ver os detalhes.')}
+    <div class="avisos-grade">
+      ${avisos.map((a) => `<a class="aviso-item ${a.tom}" href="${a.link}">
+        <span class="aviso-ic">${ILUSTRA[a.img] || ''}</span>
+        <span class="aviso-txt">${a.txt}</span>
+        <i class="vg-seta" aria-hidden="true">›</i>
+      </a>`).join('')}
+    </div>
+  </section>`;
+}
+
+/* Conta nova no modo controle: em vez de um painel vazio, um caminho curto com progresso
+   (o 1º passo já vem feito: a barra começa andando — "Never ship a blank dashboard"). */
+function blocoPrimeirosPassos() {
+  const temContas = contasBancarias().length > 0;
+  const temCartoes = cartoesCredito().length > 0;
+  const temClasses = S.data.classes.length > 0;
+  const temLanc = S.data.lancamentos.length > 0;
+  if (temLanc) return '';
+  const passos = [
+    [true, 'Entrar no site', 'Feito! Sua conta já está pronta.', ''],
+    [temContas, 'Cadastrar as contas do banco', 'Ex.: "Santander pessoal" e "Santander Empresas".', '<a class="btn" href="#/ajustes">Cadastrar contas</a>'],
+    [temCartoes, 'Cadastrar os cartões de crédito', 'Com o dia de fechamento e de vencimento da fatura.', '<a class="btn" href="#/ajustes">Cadastrar cartões</a>'],
+    [temClasses, 'Escolher as categorias de gasto', 'Comece pelas sugeridas; dá para mudar depois.', '<a class="btn" href="#/ajustes#classes">Categorias</a>'],
+    [false, 'Importar o primeiro extrato', 'O PDF do extrato da conta ou da fatura do cartão. O site lê e organiza.', '<button class="btn primario" data-a="importar-mes">Importar extrato</button>'],
+  ];
+  const feitos = passos.filter((p) => p[0]).length;
+  const pct = Math.round((feitos / passos.length) * 100);
+  const proximo = passos.findIndex((p) => !p[0]);
+  return `<section class="card primeiros destaque-acao">
+    <div class="progresso-topo"><h2>Primeiros passos</h2><span class="pct">${pct}%</span></div>
+    <div class="barra-passos" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    <ol class="checklist">
+      ${passos.map(([ok, titulo, texto, acao], i) => `<li class="${ok ? 'feito' : ''} ${i === proximo ? 'proximo' : ''}">
+        <span class="check" aria-hidden="true">${ok ? '✓' : i + 1}</span>
+        <div><b>${titulo}</b><p class="sub">${texto}</p>${!ok && i === proximo ? acao : ''}</div>
+      </li>`).join('')}
+    </ol>
+  </section>`;
+}
+
 /* ============================================================== resumo */
 function renderResumo(main, ano, mes) {
   const pa = anterior(ano, mes);
@@ -2074,6 +2256,8 @@ function renderResumo(main, ano, mes) {
       <span>${[pend ? `${pend} ${pend === 1 ? 'gasto' : 'gastos'} sem categoria` : '', nConf ? `${nConf} ${nConf === 1 ? 'item' : 'itens'} para conferir` : ''].filter(Boolean).join(' · ')}</span>
       <a class="btn" href="#/classificar/${ano}/${mes}">Resolver agora</a></div>` : ''}
 
+    ${blocoPrimeirosPassos()}
+
     <div class="resumo-topo">
       <section class="card saldo-card">
         ${tituloCard(ehMesAtual ? 'Saldo atual' : `Saldo no fim de ${MESES[mes - 1].toLowerCase()}`, 'Soma do dinheiro nas suas contas.', 'carteira')}
@@ -2095,6 +2279,8 @@ function renderResumo(main, ano, mes) {
         </div>
       </section>
     </div>
+
+    ${blocoAvisos(avisosDoMes(ano, mes, t, tAnt))}
 
     <div class="resumo-grid">
       <div class="coluna">
@@ -4267,7 +4453,7 @@ function renderAjustes(main) {
               </select>
               <div class="cat-acoes">
                 <span class="sub">${usos} ${usos === 1 ? 'uso' : 'usos'}</span>
-                ${usos ? `<button class="btn" data-a="arquivar">${cl.ativo === false ? 'Reativar' : 'Arquivar'}</button>` : '<button class="btn perigo" data-a="excluir">Excluir</button>'}
+                ${usos ? `<button class="btn" data-a="arquivar">${cl.ativo === false ? 'Reativar' : 'Arquivar'}</button>` : btnSegurar('Excluir', 'data-a="excluir"', 'pequeno')}
               </div>
             </div>`;
           }).join('')}
@@ -4448,8 +4634,8 @@ function renderAjustes(main) {
     row.querySelector('[name="escopo_padrao"]').addEventListener('change', (e) => salvar({ escopo_padrao: e.target.value || null }, 'Lado padrão atualizado.'));
     row.querySelector('[name="pai_id"]').addEventListener('change', async (e) => { await salvar({ pai_id: e.target.value || null }, e.target.value ? 'Agora é subcategoria.' : 'Agora é categoria principal.'); render(); });
     row.querySelector('[data-a="arquivar"]')?.addEventListener('click', async () => { await salvar({ ativo: cl.ativo === false }); render(); });
-    row.querySelector('[data-a="excluir"]')?.addEventListener('click', async () => {
-      if (!confirm(`Excluir a categoria "${cl.nome}"? As regras dela também serão apagadas.`)) return;
+    const btnExc = row.querySelector('[data-a="excluir"]');
+    if (btnExc) segurarParaConfirmar(btnExc, async () => {
       try {
         await S.store.deleteClasse(cl.id);
         S.data.classes = S.data.classes.filter((x) => x.id !== cl.id);
