@@ -1926,3 +1926,31 @@ button.mf-cab-ic:hover { background: var(--surface-2); }
   max-width: calc(100vw - 24px); padding: .55rem .6rem .55rem 1rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, .35); font-size: .9rem; }
 .aviso-versao > .mi { color: #a78bfa; }
 @media (max-width: 900px) { .aviso-versao { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* Cartões de verdade de cada banco (desenhados com o logo do banco) */
+.cartao-vis.real .cv-marca-banco { display: inline-flex; align-items: center; gap: .55rem; min-width: 0; }
+.cv-logo { height: 26px; width: auto; max-width: 92px; object-fit: contain; display: block; }
+.cartao-vis.grande .cv-logo { height: 32px; }
+.logo-branco .cv-logo { filter: brightness(0) invert(1); }
+.cv-selo { font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; color: var(--cv-tx); }
+.cv-produto { font-size: .95rem; font-weight: 600; letter-spacing: .01em; opacity: .95; white-space: nowrap; }
+.cartao-vis.real .cv-pe { position: relative; }
+.cv-bandeira { position: absolute; right: 0; bottom: -2px; height: 22px; width: auto; padding: 2px 4px; border-radius: 4px; background: rgba(255, 255, 255, .92); }
+.cartao-vis.real .cv-valor { margin-right: 0; }
+.cartao-vis.real:has(.cv-bandeira) .cv-valor { margin-bottom: 1.6rem; }
+.cartao-vis.modelo-mercadopago { box-shadow: 3px 4px 0 #00b1ea, 0 10px 24px rgba(15, 23, 42, .22); }
+/* miniatura do cartão (quadros da tela Cartões) */
+.mini-cartao { flex: none; position: relative; display: grid; place-items: center; width: 54px; height: 36px; border-radius: 7px; background: var(--cv-bg); color: var(--cv-tx);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .08); overflow: hidden; }
+.mini-cartao .cv-logo.mini { height: 15px; max-width: 40px; }
+.mini-cartao.logo-branco .cv-logo { filter: brightness(0) invert(1); }
+.mini-cartao .cv-selo.mini { font-size: .8rem; }
+.mini-letra { font-size: .95rem; }
+/* escolha do modelo em Ajustes */
+.modelos-reais { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; }
+.modelo-real { display: grid; justify-items: center; gap: .3rem; padding: .45rem .3rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.modelo-real:hover { border-color: var(--accent); }
+.modelo-real.ativo { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.modelo-real small { font-size: .72rem; text-align: center; line-height: 1.2; }
+.mais-modelos { margin-top: .5rem; }
+.mais-modelos summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-bottom: .4rem; }

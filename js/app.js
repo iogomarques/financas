@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128204351';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128204351';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128204351';
-import { lerPlanilha } from './importer.js?v=20261128204351';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128204351';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128204351';
-import { ILUSTRA } from './ilustra.js?v=20261128204351';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128204601';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128204601';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128204601';
+import { lerPlanilha } from './importer.js?v=20261128204601';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128204601';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128204601';
+import { ILUSTRA } from './ilustra.js?v=20261128204601';
 
 const app = document.getElementById('app');
 const S = {
@@ -2094,22 +2094,22 @@ function totaisControle(ano, mes) {
    https://github.com/glincker/thesvg), guardados em icons/bancos. Bancos sem logo livre ganham um selo
    com as cores e as letras do banco. O banco é reconhecido pelo campo "Banco" (ou pelo nome) da conta. */
 const BANCOS = [
-  [/santander/, { logo: 'santander' }],
-  [/bradesco/, { logo: 'bradesco' }],
-  [/ita[uú]/, { logo: 'itau' }],
-  [/nubank|\bnu\b|nu pagamentos/, { logo: 'nubank' }],
-  [/mercado ?pago/, { logo: 'mercado-pago' }],
-  [/picpay/, { logo: 'picpay' }],
-  [/pagbank|pagseguro/, { logo: 'pagseguro' }],
-  [/\bneon\b/, { logo: 'neon' }],
-  [/\bwise\b/, { logo: 'wise' }],
-  [/paypal/, { logo: 'paypal' }],
-  [/\bc6\b|c6 ?bank/, { selo: 'C6', bg: '#121212', tx: '#ffffff' }],
-  [/\binter\b|banco inter/, { selo: 'inter', bg: '#ff7a00', tx: '#ffffff', pequeno: true }],
-  [/banco do brasil|\bbb\b/, { selo: 'BB', bg: '#fcfc30', tx: '#465eff' }],
-  [/caixa/, { selo: 'CX', bg: '#005ca9', tx: '#f39200' }],
-  [/\bbtg\b/, { selo: 'btg', bg: '#0b2341', tx: '#ffffff', pequeno: true }],
-  [/\bxp\b/, { selo: 'XP', bg: '#000000', tx: '#ffe000' }],
+  [/santander/, { id: 'santander', logo: 'santander' }],
+  [/bradesco/, { id: 'bradesco', logo: 'bradesco' }],
+  [/ita[uú]/, { id: 'itau', logo: 'itau' }],
+  [/nubank|\bnu\b|nu pagamentos/, { id: 'nubank', logo: 'nubank' }],
+  [/mercado ?pago/, { id: 'mercadopago', logo: 'mercado-pago' }],
+  [/picpay/, { id: 'picpay', logo: 'picpay' }],
+  [/pagbank|pagseguro/, { id: 'pagbank', logo: 'pagseguro' }],
+  [/\bneon\b/, { id: 'neon', logo: 'neon' }],
+  [/\bwise\b/, { id: 'wise', logo: 'wise' }],
+  [/paypal/, { id: 'paypal', logo: 'paypal' }],
+  [/\bc6\b|c6 ?bank/, { id: 'c6', selo: 'C6', bg: '#121212', tx: '#ffffff' }],
+  [/\binter\b|banco inter/, { id: 'inter', selo: 'inter', bg: '#ff7a00', tx: '#ffffff', pequeno: true }],
+  [/banco do brasil|\bbb\b/, { id: 'bb', selo: 'BB', bg: '#fcfc30', tx: '#465eff' }],
+  [/caixa/, { id: 'caixa', selo: 'CX', bg: '#005ca9', tx: '#f39200' }],
+  [/\bbtg\b/, { id: 'btg', selo: 'btg', bg: '#0b2341', tx: '#ffffff', pequeno: true }],
+  [/\bxp\b/, { id: 'xp', selo: 'XP', bg: '#000000', tx: '#ffe000' }],
   [/sicredi/, { selo: 'S', bg: '#3fa110', tx: '#ffffff' }],
   [/sicoob/, { selo: 'S', bg: '#003641', tx: '#00ae9d' }],
   [/banrisul/, { selo: 'B', bg: '#004b8d', tx: '#ffffff' }],
@@ -2872,11 +2872,102 @@ const ESTILOS = {
   dourado: { nome: 'Dourado', bg: 'linear-gradient(135deg,#fde68a,#d97706 70%,#92400e)', tx: '#1f2937', cor: '#d97706' },
   prata: { nome: 'Prata', bg: 'linear-gradient(135deg,#f1f5f9,#cbd5e1 55%,#94a3b8)', tx: '#1e293b', cor: '#a8b3c2' },
 };
+/* Cartões de crédito de verdade de cada banco (cores e nomes dos produtos, desenhados aqui com o logo do
+   banco; não são as imagens oficiais). O modelo é reconhecido pelo nome do cartão (ex.: "Santander SX",
+   "Nubank Ultravioleta") ou escolhido em Ajustes → Aparência do cartão. Chave com até 20 letras (limite do banco). */
+const CARTOES_REAIS = {
+  // Santander
+  'santander-sx': { banco: 'santander', nome: 'Santander SX', produto: 'SX', bg: 'linear-gradient(135deg,#f0141e,#c4000d 60%,#9b000a)', tx: '#ffffff', logoBranco: true, re: /\bsx\b/, padrao: true },
+  'santander-free': { banco: 'santander', nome: 'Santander Free', produto: 'free', bg: 'linear-gradient(135deg,#ff5a5f,#ec0000)', tx: '#ffffff', logoBranco: true, re: /\bfree\b/ },
+  'santander-elite': { banco: 'santander', nome: 'Santander Elite Platinum', produto: 'Elite', bg: 'linear-gradient(135deg,#585e66,#2d3036 55%,#1b1d21)', tx: '#ffffff', logoBranco: true, chip: 'prata', re: /\belite\b/ },
+  'santander-platinum': { banco: 'santander', nome: 'Santander Platinum', produto: 'Platinum', bg: 'linear-gradient(135deg,#eceff3,#b9c0c9 55%,#8f98a3)', tx: '#1f2937', chip: 'prata', re: /\bplatinum\b/ },
+  'santander-unique': { banco: 'santander', nome: 'Santander Unique', produto: 'Unique', bg: 'repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px),linear-gradient(135deg,#2b2b2e,#0c0c0d)', tx: '#e3c27a', logoBranco: true, re: /\bunique\b/ },
+  'santander-infinite': { banco: 'santander', nome: 'Santander Infinite', produto: 'Infinite', bg: 'linear-gradient(135deg,#1d1f24,#050506)', tx: '#ffffff', logoBranco: true, re: /\binfinite\b/ },
+  // Nubank
+  'nubank': { banco: 'nubank', nome: 'Nubank', produto: '', bg: 'linear-gradient(135deg,#a43ff0,#820ad1 55%,#5c0899)', tx: '#ffffff', logoBranco: true, padrao: true },
+  'nubank-ultravioleta': { banco: 'nubank', nome: 'Nubank Ultravioleta', produto: 'Ultravioleta', bg: 'radial-gradient(120% 90% at 100% 0%,rgba(162,89,255,.35),transparent 55%),linear-gradient(135deg,#25172f,#0c0711)', tx: '#e9d5ff', logoBranco: true, chip: 'prata', re: /ultravioleta|\buv\b/ },
+  // Itaú
+  'itau-click': { banco: 'itau', nome: 'Itaú Click', produto: 'Click', bg: 'linear-gradient(135deg,#ff9a1f,#ec7000 60%,#c95b00)', tx: '#ffffff', re: /\bclick\b/, padrao: true },
+  'itau-uniclass': { banco: 'itau', nome: 'Itaú Uniclass', produto: 'Uniclass', bg: 'linear-gradient(135deg,#2a4a78,#13294b 60%,#0b1a33)', tx: '#ffffff', re: /uniclass/ },
+  'itau-personnalite': { banco: 'itau', nome: 'Itaú Personnalité', produto: 'Personnalité', bg: 'linear-gradient(135deg,#34302b,#121110)', tx: '#d9b46c', re: /personnalit|\bblack\b|infinite/ },
+  // Bradesco
+  'bradesco': { banco: 'bradesco', nome: 'Bradesco', produto: '', bg: 'linear-gradient(135deg,#e8304f,#cc092f 55%,#9d0624)', tx: '#ffffff', logoBranco: true, padrao: true },
+  'bradesco-neo': { banco: 'bradesco', nome: 'Bradesco Neo', produto: 'Neo', bg: 'linear-gradient(135deg,#2f3a8f,#151d5a)', tx: '#ffffff', logoBranco: true, re: /\bneo\b/ },
+  'bradesco-prime': { banco: 'bradesco', nome: 'Bradesco Prime', produto: 'Prime', bg: 'linear-gradient(135deg,#2c3e57,#111c2b)', tx: '#ffffff', logoBranco: true, chip: 'prata', re: /\bprime\b/ },
+  'bradesco-aeternum': { banco: 'bradesco', nome: 'Bradesco Aeternum', produto: 'Aeternum', bg: 'repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),linear-gradient(135deg,#3a3a3c,#0d0d0e)', tx: '#ffffff', logoBranco: true, re: /aeternum/ },
+  // C6 Bank
+  'c6-card': { banco: 'c6', nome: 'C6 Card', produto: '', bg: 'linear-gradient(135deg,#2b2b2b,#0a0a0a)', tx: '#ffffff', padrao: true },
+  'c6-carbon': { banco: 'c6', nome: 'C6 Carbon', produto: 'Carbon', bg: 'repeating-linear-gradient(45deg,#1a1a1a 0 4px,#232323 4px 8px)', tx: '#ffffff', chip: 'prata', re: /carbon/ },
+  'c6-graphene': { banco: 'c6', nome: 'C6 Graphene', produto: 'Graphene', bg: 'linear-gradient(135deg,#5b5e63,#2a2c30)', tx: '#ffffff', chip: 'prata', re: /graphene/ },
+  // Inter
+  'inter-gold': { banco: 'inter', nome: 'Inter Gold', produto: 'Gold', bg: 'linear-gradient(135deg,#ff9b3d,#ff7a00 60%,#e86500)', tx: '#ffffff', re: /\bgold\b/, padrao: true },
+  'inter-platinum': { banco: 'inter', nome: 'Inter Platinum', produto: 'Platinum', bg: 'linear-gradient(135deg,#e5e7eb,#a8aeb6)', tx: '#1f2937', chip: 'prata', re: /platinum/ },
+  'inter-black': { banco: 'inter', nome: 'Inter Black', produto: 'Black', bg: 'linear-gradient(135deg,#262626,#050505)', tx: '#ff7a00', re: /\bblack\b|\bwin\b/ },
+  // Mercado Pago (o preto com o nome grande, como o cartão de verdade)
+  'mercadopago': { banco: 'mercadopago', nome: 'Cartão Mercado Pago', produto: '', bg: 'linear-gradient(135deg,#18212a,#0b1015)', tx: '#ffffff', letreiro: 'mercado pago', padrao: true },
+  // Banco do Brasil
+  'bb-ourocard': { banco: 'bb', nome: 'Ourocard', produto: 'Ourocard', bg: 'linear-gradient(135deg,#fdf651,#fcd200)', tx: '#2b3fbf', padrao: true },
+  'bb-infinite': { banco: 'bb', nome: 'Ourocard Infinite', produto: 'Infinite', bg: 'linear-gradient(135deg,#1e2a5a,#070b1f)', tx: '#fcfc30', re: /infinite|\bblack\b/ },
+  // Caixa
+  'caixa': { banco: 'caixa', nome: 'Cartão Caixa', produto: '', bg: 'linear-gradient(135deg,#1a74c4,#005ca9 55%,#003e74)', tx: '#ffffff', padrao: true },
+  // XP e BTG
+  'xp-infinite': { banco: 'xp', nome: 'XP Visa Infinite', produto: 'Infinite', bg: 'linear-gradient(135deg,#1b1b1b,#000000)', tx: '#ffe000', padrao: true },
+  'btg-black': { banco: 'btg', nome: 'BTG Pactual Black', produto: 'Black', bg: 'linear-gradient(135deg,#16305a,#071327)', tx: '#ffffff', padrao: true },
+  // PicPay e PagBank
+  'picpay': { banco: 'picpay', nome: 'PicPay Card', produto: '', bg: 'linear-gradient(135deg,#3ad374,#11c76f 55%,#0a9a55)', tx: '#ffffff', logoBranco: true, padrao: true },
+  'pagbank': { banco: 'pagbank', nome: 'PagBank', produto: '', bg: 'linear-gradient(135deg,#2b2b2b,#0f0f0f)', tx: '#f5c518', padrao: true },
+};
+for (const [k, e] of Object.entries(CARTOES_REAIS)) ESTILOS[k] = { ...e, real: true, modelo: true, cor: e.cor || (e.tx === '#ffffff' ? e.bg.match(/#[0-9a-f]{6}/i)?.[0] : e.tx) };
+
+/** Modelo de verdade do cartão pelo banco e pelo nome ("Santander Elite Platinum" → Elite). */
+function modeloRealDe(cat) {
+  if (cat.tipo !== 'credito') return null;
+  const b = bancoDe(cat);
+  if (!b?.id) return null;
+  const n = normDesc(`${cat.nome || ''} ${cat.titular || ''}`);
+  const doBanco = Object.entries(CARTOES_REAIS).filter(([, e]) => e.banco === b.id);
+  const hit = doBanco.find(([, e]) => e.re && e.re.test(n)) || doBanco.find(([, e]) => e.padrao);
+  return hit ? hit[0] : null;
+}
+const BANCO_POR_ID = () => Object.fromEntries(BANCOS.map(([, b]) => [b.id, b]).filter(([id]) => id));
+/** Logo (ou selo) do banco para ir em cima do cartão desenhado. */
+function marcaBanco(id, tam = '') {
+  const b = BANCO_POR_ID()[id];
+  if (!b) return '';
+  if (b.logo) return `<img class="cv-logo ${tam}" src="icons/bancos/${b.logo}.svg" alt="" loading="lazy">`;
+  return `<span class="cv-selo ${tam}">${b.selo}</span>`;
+}
+/** Cartão de verdade desenhado: logo do banco, nome do produto, chip, bandeira e o valor. */
+function cartaoReal(cat, k, e, { valor, rotulo, classe, atributos }) {
+  const band = bandeiraDe(cat);
+  const letreiro = e.letreiro ? `<span class="cv-letreiro" aria-hidden="true">${e.letreiro.split(' ').map((p) => `<span>${p}</span>`).join('')}</span>` : '';
+  return `<div class="cartao-vis real modelo-${k} ${e.logoBranco ? 'logo-branco' : ''} ${classe}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}" ${atributos} title="${e.nome}">
+    ${letreiro}
+    <div class="cv-topo"><span class="cv-marca-banco">${marcaBanco(e.banco)}${e.produto ? `<b class="cv-produto">${e.produto}</b>` : ''}</span><span class="cv-tipo">Crédito</span></div>
+    <div class="cv-meio">${e.chip === 'prata' ? CHIP_PRATA : CHIP}${SEM_CONTATO}</div>
+    <div class="cv-pe">
+      <div class="cv-dono"><small>${esc(cat.nome || '')}</small><span>${esc(cat.titular || '')}</span></div>
+      ${valor !== undefined ? `<div class="cv-valor"><small>${rotulo}</small><strong>${valor === null ? '—' : grande(valor)}</strong></div>` : ''}
+      ${band ? `<img class="cv-bandeira" src="icons/bancos/${band}.svg" alt="${band}">` : ''}
+    </div>
+  </div>`;
+}
+/** Miniatura do cartão (no quadro de cada cartão). Sem modelo, fica o círculo com o logo. */
+function miniCartao(cat) {
+  const k = estiloDe(cat);
+  const e = ESTILOS[k];
+  if (!e?.modelo) return avatarConta(cat);
+  const marca = e.real ? marcaBanco(e.banco, 'mini') : `<b class="mini-letra">${esc((cat.banco || cat.nome || '?').trim()[0].toUpperCase())}</b>`;
+  return `<span class="mini-cartao ${e.logoBranco ? 'logo-branco' : ''}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}" title="${esc(e.nome)}">${marca}</span>`;
+}
+
 const ORDEM_ESTILOS_CREDITO = ['preto', 'azul', 'roxo', 'vermelho', 'laranja', 'verde', 'marinho', 'dourado'];
 /** Cor do cartão: a escolhida em Ajustes, ou uma padrão pela ordem. */
 function estiloDe(cat) {
   if (cat.estilo && ESTILOS[cat.estilo]) return cat.estilo;
   if (cat.tipo === 'debito') return 'grafite';
+  const real = modeloRealDe(cat); // cartão de banco conhecido: o modelo de verdade, pelo nome
+  if (real) return real;
   const i = cats().filter((c) => c.tipo === 'credito').findIndex((c) => c.id === cat.id);
   return ORDEM_ESTILOS_CREDITO[Math.max(0, i) % ORDEM_ESTILOS_CREDITO.length];
 }
@@ -2897,6 +2988,7 @@ function cartaoVisual(cat, { valor = null, rotulo = 'Fatura do mês', classe = '
   const palavras = (cat.banco || cat.nome || '').trim().split(' ').filter(Boolean).slice(0, 3);
   const enfeite = k === 'letreiro' ? `<span class="cv-letreiro" aria-hidden="true">${palavras.map((p) => `<span>${esc(p)}</span>`).join('')}</span>`
     : k === 'vermelho-liso' ? '<span class="cv-marca" aria-hidden="true"></span>' : '';
+  if (e.real) return cartaoReal(cat, k, e, { valor, rotulo, classe, atributos });
   return `<div class="cartao-vis modelo-${k} ${classe}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}" ${atributos}>
     ${enfeite}
     <div class="cv-topo"><b class="cv-banco">${esc(cat.banco || cat.nome)}</b><span class="cv-tipo">${cat.tipo === 'credito' ? 'Crédito' : 'Débito'}</span></div>
@@ -3016,7 +3108,7 @@ function tileCartao({ c, f, lim }, ano, mes, { detalhe = false } = {}) {
     const st = f ? f.status : null;
     const tag = { paga: ['ok', `${ICON.check} Paga`], fechada: ['ruim', `${ICON.cadeado} Fechada`], vencida: ['ruim', `${ICON.pendente} Não paga`], aberta: ['', 'Aberta'], vazia: ['', 'Sem compras'] }[st] || ['', ''];
     return `<article class="card mf-cartao ${detalhe ? 'detalhe' : ''}" ${detalhe ? '' : `data-cartao="${c.id}" tabindex="0" role="link" aria-label="Abrir ${esc(c.banco || c.nome)}"`}>
-      <header class="mf-cartao-cab">${avatarConta(c)}
+      <header class="mf-cartao-cab">${miniCartao(c)}
         <div class="mf-cartao-nome"><b>${esc(c.banco || c.nome)}${c.banco && c.nome ? ` ${esc(c.nome)}` : ''}</b><small>${c.titular ? esc(c.titular) : 'Cartão de crédito'}</small></div>
         <div class="mf-cartao-acoes">
           <button type="button" class="mf-ic" data-novo="${c.id}" title="Nova despesa neste cartão" aria-label="Nova despesa neste cartão">${ICON.mais}</button>
@@ -5374,8 +5466,19 @@ function renderAjustes(main) {
                 <div class="aparencia-campos">
                   <label class="campo"><span>Banco / nome no cartão</span><input name="banco" maxlength="40" placeholder="Ex.: Mercado Pago, Santander" value="${esc(cat.banco || '')}"></label>
                   <label class="campo"><span>Titular</span><input name="titular" maxlength="40" placeholder="Ex.: Iogo, Ivoney" value="${esc(cat.titular || '')}"></label>
-                  <div class="campo"><span>Modelo do cartão</span>
-                    <div class="cores modelos">${Object.entries(ESTILOS).filter(([, e]) => e.modelo).map(([k, e]) => `<button type="button" class="cor-op modelo ${estiloDe(cat) === k ? 'ativo' : ''}" data-estilo="${k}"
+                  ${cat.tipo === 'credito' ? (() => {
+                    const b = bancoDe(cat);
+                    const doBanco = Object.entries(ESTILOS).filter(([, e]) => e.real && b && e.banco === b.id);
+                    const outros = Object.entries(ESTILOS).filter(([, e]) => e.real && !(b && e.banco === b.id));
+                    const botao = ([k, e]) => `<button type="button" class="modelo-real ${estiloDe(cat) === k ? 'ativo' : ''}" data-estilo="${k}" aria-pressed="${estiloDe(cat) === k}" title="${e.nome}">
+                      <span class="mini-cartao ${e.logoBranco ? 'logo-branco' : ''}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}">${marcaBanco(e.banco, 'mini')}</span><small>${e.nome}</small></button>`;
+                    return `<div class="campo"><span>${doBanco.length ? `Cartões ${esc(cat.banco || '')}` : 'Cartões dos bancos'}</span>
+                      <div class="modelos-reais">${(doBanco.length ? doBanco : outros).map(botao).join('')}</div>
+                      ${doBanco.length ? `<details class="mais-modelos"><summary>Cartões de outros bancos</summary><div class="modelos-reais">${outros.map(botao).join('')}</div></details>` : ''}
+                    </div>`;
+                  })() : ''}
+                  <div class="campo"><span>Modelo desenhado</span>
+                    <div class="cores modelos">${Object.entries(ESTILOS).filter(([, e]) => e.modelo && !e.real).map(([k, e]) => `<button type="button" class="cor-op modelo ${estiloDe(cat) === k ? 'ativo' : ''}" data-estilo="${k}"
                       style="--cv-bg:${e.bg}" title="${e.nome}" aria-label="${e.nome}" aria-pressed="${estiloDe(cat) === k}"></button>`).join('')}</div>
                   </div>
                   <div class="campo"><span>Ou só uma cor</span>
