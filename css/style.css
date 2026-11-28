@@ -1847,3 +1847,62 @@ dialog.mf-config-dlg { width: min(560px, calc(100vw - 24px)); }
 .mf-cat-linha:hover { background: var(--border); }
 .mf-cat-linha > span { flex: 1; display: grid; min-width: 0; }
 .mf-cat-linha small { color: var(--muted); font-size: .76rem; }
+
+/* Detalhes do cartão / da conta (estrutura do app): esquerda + extrato à direita */
+.mf-titulo-pag { font-size: 1.15rem; font-weight: 600; text-align: center; margin: -.4rem 0 .2rem; }
+.mf-detalhe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .mf-detalhe { grid-template-columns: minmax(0, 1fr); } }
+.mf-det-esq { display: grid; gap: 1rem; min-width: 0; }
+.mf-det-dir { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+@media (max-width: 1000px) { .mf-det-dir { position: static; max-height: none; } }
+.mf-cartao.detalhe { cursor: default; }
+.mf-cartao.detalhe:hover { transform: none; box-shadow: none; }
+.mf-fatura[data-fatura] { cursor: pointer; border-radius: 10px; margin-inline: -.4rem; padding-inline: .4rem; }
+.mf-fatura[data-fatura]:hover { background: var(--surface-2); }
+.mf-atalhos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.mf-atalho { display: grid; gap: .5rem; align-content: start; padding: .8rem; min-height: 84px; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; font-size: .82rem; text-align: start; text-decoration: none; cursor: pointer; }
+.mf-atalho:hover { background: var(--surface-2); }
+.mf-atalho .mi { font-size: 22px; color: var(--muted); }
+:root[data-theme="light"] .mf-atalho { border: 1px solid var(--border); }
+.mf-busca-mini { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; padding: 0 .7rem; border-radius: 999px; background: var(--surface-2); }
+.mf-busca-mini .mi { color: var(--muted); }
+.mf-busca-mini input { border: 0; background: transparent; min-height: 38px; padding: 0; }
+.mf-busca-mini input:focus { outline: none; }
+.seg.pequeno button { padding: .3rem .7rem; font-size: .8rem; }
+.mf-conta-card { display: grid; gap: .6rem; }
+.mf-linha-saldo { display: flex; justify-content: space-between; padding: .6rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.mf-mov { display: flex; align-items: center; gap: .7rem; padding: .35rem 0; }
+.mf-mov-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--cor) 18%, transparent); color: var(--cor); }
+.mf-mov-ic .mi { font-size: 17px; }
+.mf-mov-txt, .mf-mov-val { display: grid; }
+.mf-mov-txt { flex: 1; }
+.mf-mov-val { text-align: end; }
+.mf-mov small { color: var(--muted); font-size: .76rem; }
+.mf-mov b { font-weight: 550; font-size: .9rem; }
+.mf-saldo-final { display: flex; justify-content: space-between; align-items: baseline; padding-top: .7rem; border-top: 1px solid var(--border); }
+.mf-saldo-final span { font-weight: 600; }
+.mf-saldo-final strong { font-size: 1.35rem; }
+.mf-item-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--surface-2); color: var(--azul); font-size: 20px; }
+.mf-fat-topo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: center; }
+@media (max-width: 600px) { .mf-fat-topo { grid-template-columns: minmax(0, 1fr); } }
+.mf-fat-leg { display: grid; gap: .6rem; margin: 0; }
+.mf-fat-leg dt { color: var(--muted); font-size: .82rem; display: inline-flex; align-items: center; gap: .4rem; }
+.mf-fat-leg dd { margin: 0; font-weight: 600; }
+
+/* chave "Faturas atuais" (interruptor) e botão Sincronizar do menu */
+.mf-chave { display: inline-flex; align-items: center; gap: .55rem; padding: .35rem .5rem .35rem .9rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: .85rem; cursor: pointer; }
+.mf-chave input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.mf-chave i { position: relative; width: 40px; height: 22px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); transition: background .15s; }
+.mf-chave i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.mf-chave input:checked + i { background: var(--accent); border-color: var(--accent); }
+.mf-chave input:checked + i::after { transform: translateX(18px); background: var(--accent-ink); }
+.mf-chave input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav-botao { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .58rem .75rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: .92rem; font-weight: 550; cursor: pointer; text-align: start; }
+.nav-botao:hover { background: var(--surface-2); color: var(--text); }
+.nav-botao .mi { font-size: 22px; }
+.nav-botao.girando .mi { animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (max-width: 900px) { .nav-botao { display: none; } }
+.layout.compacto .nav-botao span { display: none; }
+button.mf-cab-ic { border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; }
+button.mf-cab-ic:hover { background: var(--surface-2); }

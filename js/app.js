@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128202336';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128202336';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128202336';
-import { lerPlanilha } from './importer.js?v=20261128202336';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128202336';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128202336';
-import { ILUSTRA } from './ilustra.js?v=20261128202336';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128202719';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128202719';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128202719';
+import { lerPlanilha } from './importer.js?v=20261128202719';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128202719';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128202719';
+import { ILUSTRA } from './ilustra.js?v=20261128202719';
 
 const app = document.getElementById('app');
 const S = {
@@ -628,7 +628,8 @@ function shell(r) {
         ${item('#/geral', 'geral', 'Todos os anos', ICON.geral, '', 'so-desktop')}
         <span class="nav-titulo nav-sep">Configurar</span>
         ${item('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes)}
-        ${item('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda, '', 'so-desktop')}`
+        ${item('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda, '', 'so-desktop')}
+        <button type="button" class="nav-botao so-desktop" data-a="sincronizar">${mi('sync')}<span>Sincronizar</span></button>`
     : `${item(`#/mes${sufixoMes}`, 'mes', 'Visão do mês', ICON.mes)}
         ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões<span class="so-desktop-inline"> de crédito</span>', ICON.cartao)}
         <span class="nav-titulo nav-sep">Analisar</span>
@@ -797,6 +798,13 @@ function bindShell(r) {
       render();
     } catch (e) { toast(e.message, 'erro'); }
   }));
+  // Sincronizar: busca de novo os dados (o que foi lançado em outro aparelho aparece)
+  app.querySelector('[data-a="sincronizar"]')?.addEventListener('click', async (e) => {
+    e.currentTarget.classList.add('girando');
+    await carregar();
+    render();
+    toast('Dados atualizados.');
+  });
   // Botão + da barra do mês (como no Minhas Finanças): nova transação
   app.querySelectorAll('[data-a="novo-rapido"]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
   // Importar extrato a partir da Visão do mês (modo controle)
@@ -2935,21 +2943,16 @@ function barraLimite(lim) {
 
 /* Cartões no estilo do Minhas Finanças: um quadro por cartão com limite, em aberto,
    barra de uso, fechamento/vencimento e a situação da fatura; rodapé com os totais. */
-function renderCartoesMF(main, ano, mes) {
-  const cartoes = cartoesCredito();
+function tileCartao({ c, f, lim }, ano, mes, { detalhe = false } = {}) {
   const nomeMes = MESES[mes - 1].toLowerCase();
   const dataCurta = (iso) => `${iso.slice(8, 10)}/${MESES_CURTO[Number(iso.slice(5, 7)) - 1].toUpperCase()}.`;
-  const faturas = cartoes.map((c) => ({ c, f: faturaDoMes(c, ano, mes), lim: limiteCartao(c) }));
-  const pagas = faturas.filter((x) => x.f && x.f.status === 'paga').reduce((s, x) => s + x.f.total, 0);
-  const total = faturas.reduce((s, x) => s + (x.f?.total || 0), 0);
-  const tile = ({ c, f, lim }) => {
     const limite = Number(c.limite) || 0;
     const emAberto = lim ? lim.usado : f ? f.total : 0;
     const disp = limite ? limite - emAberto : null;
     const pct = limite ? Math.min(100, Math.round((emAberto / limite) * 100)) : 0;
     const st = f ? f.status : null;
     const tag = { paga: ['ok', `${ICON.check} Paga`], fechada: ['ruim', `${ICON.cadeado} Fechada`], vencida: ['ruim', `${ICON.pendente} Não paga`], aberta: ['', 'Aberta'], vazia: ['', 'Sem compras'] }[st] || ['', ''];
-    return `<article class="card mf-cartao" data-cartao="${c.id}" tabindex="0" role="link" aria-label="Abrir ${esc(c.banco || c.nome)}">
+    return `<article class="card mf-cartao ${detalhe ? 'detalhe' : ''}" ${detalhe ? '' : `data-cartao="${c.id}" tabindex="0" role="link" aria-label="Abrir ${esc(c.banco || c.nome)}"`}>
       <header class="mf-cartao-cab">${avatarConta(c)}
         <div class="mf-cartao-nome"><b>${esc(c.banco || c.nome)}${c.banco && c.nome ? ` ${esc(c.nome)}` : ''}</b><small>${c.titular ? esc(c.titular) : 'Cartão de crédito'}</small></div>
         <div class="mf-cartao-acoes">
@@ -2961,13 +2964,23 @@ function renderCartoesMF(main, ano, mes) {
       <div class="mf-uso"><span style="width:${pct}%" class="${pct > 90 ? 'alto' : pct > 70 ? 'medio' : ''}"></span></div>
       <div class="mf-uso-pct">${limite ? `${pct}%` : 'Sem limite informado'}</div>
       <div class="mf-tres mf-tres-b"><div><small>Fatura de</small><b>${nomeMes}</b></div><div><small>Fechamento</small><b>${f ? dataCurta(f.fim) : c.dia_fechamento ? `dia ${c.dia_fechamento}` : '—'}</b></div><div><small>Vencimento</small><b>${f ? dataCurta(f.venc) : c.dia_vencimento ? `dia ${c.dia_vencimento}` : '—'}</b></div></div>
-      <div class="mf-fatura"><span>${st === 'paga' ? 'Fatura paga' : 'Fatura'}</span><strong class="${st === 'paga' ? 'pos' : ''}">${st === 'paga' ? `<i class="mf-st ok">${ICON.check}</i> ` : ''}${fmtBRL(f ? f.total : 0)}</strong></div>
+      <div class="mf-fatura" ${f ? `data-fatura="${c.id}" role="button" tabindex="0" title="Ver a fatura"` : ''}><span>${st === 'paga' ? 'Fatura paga' : 'Fatura'}</span><strong class="${st === 'paga' ? 'pos' : ''}">${st === 'paga' ? `<i class="mf-st ok">${ICON.check}</i> ` : ''}${fmtBRL(f ? f.total : 0)}</strong></div>
       <div class="mf-cartao-pe">${tag[1] ? `<span class="mf-tag ${tag[0]}">${tag[1]}</span>` : ''}${!f ? '<span class="sub">Informe fechamento e vencimento</span>' : `<span class="sub">compras de ${fmtDia(f.ini)} a ${fmtDia(f.fim)}</span>`}</div>
     </article>`;
-  };
+  }
+
+function renderCartoesMF(main, ano, mes) {
+  const cartoes = cartoesCredito();
+  // "Faturas atuais" (como no app): mostra a fatura aberta de cada cartão em vez da que vence no mês escolhido
+  const atuais = !!S.faturasAtuais;
+  const faturas = cartoes.map((c) => { const f = atuais ? (faturaAberta(c) || faturaDoMes(c, ano, mes)) : faturaDoMes(c, ano, mes); return { c, f, lim: limiteCartao(c) }; });
+  const pagas = faturas.filter((x) => x.f && x.f.status === 'paga').reduce((s, x) => s + x.f.total, 0);
+  const total = faturas.reduce((s, x) => s + (x.f?.total || 0), 0);
+  const tile = (x) => tileCartao(x, ano, mes);
   main.innerHTML = `
-    ${cabecalhoMes(ano, mes, '#/cartoes', `<button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar fatura</span></button>`)}
-    ${cartoes.length ? `<div class="mf-cartoes">${faturas.map(tile).join('')}</div>
+    ${cabecalhoMes(ano, mes, '#/cartoes', `<label class="mf-chave" title="Mostra a fatura aberta agora de cada cartão"><span>Faturas atuais</span><input type="checkbox" data-a="faturas-atuais" ${atuais ? 'checked' : ''}><i aria-hidden="true"></i></label>
+      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar fatura</span></button>`)}
+    ${cartoes.length ? `<div class="mf-cartoes">${faturas.map(({ c, f, lim }) => tileCartao({ c, f, lim }, f ? f.ano : ano, f ? f.mes : mes)).join('')}</div>
       <div class="mf-rodape"><span>${ICON.check} Pagas: <b>${fmtBRL(pagas)}</b></span><span>${ICON.relogio} Pendentes: <b>${fmtBRL(total - pagas)}</b></span>
         <span class="total">Total faturas: <b>${fmtBRL(total)}</b></span></div>`
       : `<section class="card"><div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhum cartão de crédito cadastrado.</span><a class="btn primario" href="#/ajustes">Cadastrar um cartão</a></div></section>`}`;
@@ -2978,6 +2991,7 @@ function renderCartoesMF(main, ano, mes) {
   });
   main.querySelectorAll('[data-novo]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano, mes }, { destino: 'despesa', categoria_id: b.dataset.novo })));
   main.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirConta(contaPorId(b.dataset.editar))));
+  main.querySelector('[data-a="faturas-atuais"]')?.addEventListener('change', (e) => { S.faturasAtuais = e.target.checked; render(); });
 }
 
 function renderCartoes(main, ano, mes) {
@@ -3925,102 +3939,199 @@ function bindExtrato(main, ano, mes) {
   }));
 }
 
-/* ======================================================= página do cartão */
+/* ============================================ detalhes do cartão / da conta
+   Como no Minhas Finanças: à esquerda o cartão (ou a conta), atalhos e análises;
+   à direita o extrato dia a dia, com a linha da fatura (ou do saldo) no fim de cada dia. */
+
+/** Extrato agrupado por dia. `linhaDia(dia)` devolve {rotulo, valor} para a linha azul do fim do dia. */
+function extratoPorDia(lista, linhaDia, vazio = 'Nenhuma movimentação.') {
+  if (!lista.length) return `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${vazio}</span></div>`;
+  const porDia = new Map();
+  for (const l of [...lista].sort((a, b) => b.data.localeCompare(a.data))) {
+    if (!porDia.has(l.data)) porDia.set(l.data, []);
+    porDia.get(l.data).push(l);
+  }
+  return [...porDia.entries()].map(([dia, ls]) => {
+    const d = new Date(dia + 'T12:00:00');
+    const fim = linhaDia ? linhaDia(dia) : null;
+    return `<div class="mf-dia"><div class="mf-dia-cab">${fmtDia(dia)}/${dia.slice(0, 4)} • ${DIAS_LONGO[d.getDay()]}</div>
+      ${ls.map((l) => {
+        const entrada = sentidoDe(l) === 'entrada';
+        const t = l.destino === 'transferencia';
+        const c = contaPorId(l.categoria_id);
+        return `<button class="mf-ult" data-lanc="${l.id}">
+          ${t ? `<span class="ic-cat transf" aria-hidden="true">${mi('swap_horiz')}</span>` : iconeCat(classePorId(l.classe_id))}
+          <span class="mf-ult-txt"><b title="${esc(l.descricao)}">${esc(l.descricao)}</b><small>${esc(c?.banco || c?.nome || '')}${l.parcelas ? ` · ${textoParcela(l)}` : ''}${l.data > isoHoje() ? ' · pendente' : ''}</small></span>
+          <span class="mf-ult-lado"><b class="${t ? '' : entrada ? 'pos' : 'neg'}">${entrada ? '' : '-'}${fmtNum(l.valor)}</b></span>
+        </button>`;
+      }).join('')}
+      ${fim ? `<div class="mf-dia-saldo"><span class="ponto azul"></span><span>${fim.rotulo}</span><b>${fmtNum(fim.valor)}</b></div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+/** Atalhos em quadradinhos (Ajustar, Faturas, Evolução, Analisar…). */
+const atalhos = (itens) => `<div class="mf-atalhos">${itens.map(([a, ic, nome, href]) => (href
+  ? `<a class="mf-atalho" href="${href}">${mi(ic)}<span>${nome}</span></a>`
+  : `<button type="button" class="mf-atalho" data-atalho="${a}">${mi(ic)}<span>${nome}</span></button>`)).join('')}</div>`;
+
+/** Janela simples com título, conteúdo e um gráfico opcional (destruído ao fechar). */
+function janela(titulo, html, aoAbrir) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'editor mf-det';
+  dlg.innerHTML = `<form method="dialog"><header class="mf-det-cab"><button type="button" class="mf-ic" data-a="fechar" aria-label="Fechar">${ICON.fechar}</button><h2>${titulo}</h2><span></span></header><div class="corpo">${html}</div></form>`;
+  document.body.appendChild(dlg);
+  const graficos = [];
+  const fechar = () => { graficos.forEach((g) => g.destroy()); dlg.close(); dlg.remove(); };
+  dlg.querySelector('[data-a="fechar"]').addEventListener('click', fechar);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+  dlg.showModal();
+  aoAbrir?.(dlg, graficos, fechar);
+}
+
+/** Janela "Fatura de <mês>": rosca do limite (em aberto × disponível) e os totais. */
+function abrirFatura(cat, ano, mes) {
+  const f = faturaDoMes(cat, ano, mes);
+  if (!f) return;
+  const lim = limiteCartao(cat);
+  const limite = Number(cat.limite) || 0;
+  const emAberto = lim ? lim.usado : f.total;
+  const efetivadas = f.compras.filter((l) => l.data <= isoHoje()).reduce((s, l) => s + l.valor, 0);
+  janela(`Fatura de ${MESES[mes - 1]} ${ano}`, `
+    <div class="mf-fat-topo">
+      <div class="rosca mf-rosca"><canvas id="g-fat-lim"></canvas><div class="rosca-centro"><strong>${fmtBRL(limite || f.total)}</strong><span>${limite ? 'Limite' : 'Fatura'}</span></div></div>
+      <dl class="mf-fat-leg">
+        <div><dt><i class="ponto" style="background:var(--text)"></i> Limite</dt><dd>${limite ? fmtBRL(limite) : '—'}</dd></div>
+        <div><dt><i class="ponto azul"></i> Em aberto</dt><dd>${fmtBRL(emAberto)}</dd></div>
+        <div><dt><i class="ponto" style="background:var(--muted)"></i> Limite disp.</dt><dd>${limite ? fmtBRL(limite - emAberto) : '—'}</dd></div>
+      </dl>
+    </div>
+    <dl class="mf-fluxo-tab">
+      <div><dt>Efetivadas</dt><dd class="pos">${fmtBRL(efetivadas)}</dd></div>
+      <div><dt>Pendentes</dt><dd style="color:var(--amarelo)">${fmtBRL(f.total - efetivadas)}</dd></div>
+      <div class="destaque"><dt>Fatura</dt><dd>${fmtBRL(f.total)}</dd></div>
+      <div><dt>Compras de</dt><dd>${fmtDia(f.ini)} a ${fmtDia(f.fim)} · vence ${fmtDia(f.venc)}</dd></div>
+      <div><dt>Situação</dt><dd>${STATUS_FATURA[f.status].nome}</dd></div>
+    </dl>`, (dlg, graficos) => {
+    if (!window.Chart) return;
+    const dados = limite ? [emAberto, Math.max(0, limite - emAberto)] : [f.total];
+    graficos.push(new Chart(dlg.querySelector('#g-fat-lim'), {
+      type: 'doughnut',
+      data: { labels: limite ? ['Em aberto', 'Disponível'] : ['Fatura'], datasets: [{ data: dados, backgroundColor: limite ? [cssVar('--azul'), cssVar('--surface-2')] : [cssVar('--azul')], borderWidth: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${fmtBRL(c.parsed)}` } } } },
+    }));
+  });
+}
+
+/** Janela "Faturas": o histórico das últimas 12 faturas do cartão. */
+function abrirHistoricoFaturas(cat, ano, mes) {
+  const meses = Array.from({ length: 12 }, (_, i) => { const d = new Date(ano, mes - 1 - i, 1); return { ano: d.getFullYear(), mes: d.getMonth() + 1 }; });
+  const linhas = meses.map((p) => ({ p, f: faturaDoMes(cat, p.ano, p.mes) })).filter((x) => x.f);
+  janela('Faturas', linhas.length ? `<div class="mf-lista">${linhas.map(({ p, f }) => {
+    const st = STATUS_FATURA[f.status];
+    return `<a class="mf-item" href="#/cartoes/${p.ano}/${p.mes}/${cat.id}" data-fecha>${mi('receipt_long', 'mf-item-ic')}
+      <span class="mf-item-txt"><b>${MESES[p.mes - 1]} ${p.ano}</b><small>vence ${fmtDia(f.venc)} · ${st.nome}</small></span>
+      <span class="mf-item-val"><b>${fmtBRL(f.total)}</b><small>${f.compras.length} ${f.compras.length === 1 ? 'compra' : 'compras'}</small></span></a>`;
+  }).join('')}</div>` : '<p class="sub">Informe o dia de fechamento e de vencimento do cartão para ver as faturas.</p>',
+  (dlg, _g, fechar) => dlg.querySelectorAll('[data-fecha]').forEach((a) => a.addEventListener('click', fechar)));
+}
+
+/** Janela "Evolução": gasto de cada dia da fatura e a fatura acumulada. */
+function abrirEvolucao(cat, ano, mes) {
+  const f = faturaDoMes(cat, ano, mes);
+  const ini = f ? f.ini : `${ano}-${pad2(mes)}-01`, fim = f ? f.fim : isoFim(ano, mes);
+  const dias = [];
+  for (let d = new Date(ini + 'T12:00'); isoDe(d) <= fim; d.setDate(d.getDate() + 1)) dias.push(isoDe(d));
+  const compras = S.data.lancamentos.filter((l) => l.categoria_id === cat.id && l.destino === 'despesa' && l.data >= ini && l.data <= fim);
+  const porDia = dias.map((d) => compras.filter((l) => l.data === d).reduce((s, l) => s + l.valor, 0));
+  let acc = 0;
+  const acum = porDia.map((v) => (acc += v));
+  janela('Evolução', `<p class="sub">Compras de ${fmtDia(ini)} a ${fmtDia(fim)}: ${fmtBRL(acc)}</p><div class="canvas-box" style="height:320px"><canvas id="g-evol-fat"></canvas></div>
+    <div class="mf-evol-leg"><span class="neg">Gasto diário</span><span class="azul">Fatura acumulada</span></div>`, (dlg, graficos) => {
+    if (!window.Chart) return;
+    graficos.push(new Chart(dlg.querySelector('#g-evol-fat'), {
+      data: { labels: dias.map(fmtDia), datasets: [
+        { type: 'bar', label: 'Gasto no dia', data: porDia, backgroundColor: cssVar('--c-despesa'), borderRadius: 999, maxBarThickness: 18, yAxisID: 'y' },
+        { type: 'line', label: 'Fatura', data: acum, borderColor: cssVar('--azul'), backgroundColor: cssVar('--azul') + '22', fill: true, borderWidth: 2, pointRadius: 0, tension: 0.3, yAxisID: 'y2' },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBRL(c.parsed.y)}` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted'), maxRotation: 0, autoSkip: true } }, y: { grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--c-despesa') } }, y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: cssVar('--azul') } } } },
+    }));
+  });
+}
+
 function renderCartao(main, ano, mes, id) {
   const cat = S.data.categorias.find((c) => c.id === id);
   if (!cat) { location.hash = `#/cartoes/${ano}/${mes}`; return; }
   const fat = faturaDoMes(cat, ano, mes);
   const lim = limiteCartao(cat);
   const pre = `${ano}-${pad2(mes)}`;
-  // Compras desta fatura (pelo ciclo) ou do mês (se o cartão não tem os dias)
   const compras = fat ? fat.compras : S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && String(l.data).startsWith(pre)).sort((a, b) => b.data.localeCompare(a.data));
-  const total = fat ? fat.total : compras.reduce((s, l) => s + l.valor, 0);
-  const pa = anterior(ano, mes);
-  const fatAnt = faturaDoMes(cat, pa.ano, pa.mes);
-  const totalAnt = fatAnt ? fatAnt.total : S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && String(l.data).startsWith(`${pa.ano}-${pad2(pa.mes)}`)).reduce((s, l) => s + l.valor, 0);
-  // Parcelas: o que continua nas próximas faturas e o que está terminando
   const parceladas = compras.filter((l) => l.parcelas);
-  const continuam = parceladas.filter((l) => l.parcela < l.parcelas);
   const terminando = parceladas.map((l) => ({ l, faltam: l.parcelas - l.parcela })).sort((a, b) => a.faltam - b.faltam || b.l.valor - a.l.valor);
-  const compromissoFuturo = continuam.reduce((s, l) => s + l.valor * (l.parcelas - l.parcela), 0);
-  const fixas = compras.filter((l) => recorrenciaDe(l) === 'fixa');
-  const previstaProxima = continuam.reduce((s, l) => s + l.valor, 0) + fixas.reduce((s, l) => s + l.valor, 0);
-  const px = seguinte(ano, mes);
   const mesDaParcela = (faltam) => { const d = new Date(ano, mes - 1 + faltam, 1); return `${MESES_CURTO[d.getMonth()].toLowerCase()}/${String(d.getFullYear()).slice(2)}`; };
-  const st = fat ? STATUS_FATURA[fat.status] : null;
   const ext = S.extCartao || (S.extCartao = { busca: '', tudo: false });
-  const todasDoCartao = S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino !== 'transferencia').sort((a, b) => b.data.localeCompare(a.data));
-  const listaExt = (ext.tudo ? todasDoCartao : compras).filter((l) => !ext.busca || normDesc(l.descricao).includes(normDesc(ext.busca)));
+  const todasDoCartao = S.data.lancamentos.filter((l) => l.categoria_id === id);
+  const listaExt = (ext.tudo ? todasDoCartao : (fat ? S.data.lancamentos.filter((l) => l.categoria_id === id && l.data >= fat.ini && l.data <= fat.fim) : compras))
+    .filter((l) => !ext.busca || normDesc(l.descricao).includes(normDesc(ext.busca)));
+  // linha "Fatura" no fim de cada dia: o total da fatura até aquele dia
+  const faturaAte = (dia) => {
+    const ciclo = ext.tudo ? null : fat;
+    return S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && l.data <= dia && (ciclo ? l.data >= ciclo.ini : l.data.slice(0, 7) === dia.slice(0, 7))).reduce((s, l) => s + l.valor, 0);
+  };
+  const ultimas = [...compras].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 8);
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/cartoes', `
-      <a class="btn" href="#/cartoes/${ano}/${mes}">‹ <span>Todos os cartões</span></a>
-      <button class="btn" data-a="editar-cartao">${ICON.editar}<span>Limite e datas</span></button>
-      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`, `/${id}`)}
-
-    <div class="painel-3">
-      <section class="card cartao-topo">
-        ${cartaoVisual(cat, { valor: total, rotulo: `Fatura de ${MESES_CURTO[mes - 1].toLowerCase()}`, classe: 'grande' })}
-        ${lim ? barraLimite(lim) : '<p class="sub">Informe o limite em "Limite e datas" para ver quanto ainda está livre.</p>'}
-      </section>
-
-      <section class="card">
-        ${tituloCard(`Fatura de ${MESES[mes - 1].toLowerCase()}`, fat ? `Compras de ${fmtDia(fat.ini)} a ${fmtDia(fat.fim)}` : 'Informe fechamento e vencimento para separar as faturas certinho.')}
-        <div class="kpi-grande"><strong>${grande(total)}</strong>${st ? `<span class="tag ${st.cls}">${st.nome}</span>` : ''}</div>
-        ${chipVariacao(total, totalAnt, true)}
-        <dl class="lista">
-          ${fat ? `<div><dt>Fecha em</dt><dd>${fmtDia(fat.fim)}</dd></div><div><dt>Vence em</dt><dd>${fmtDia(fat.venc)}</dd></div>` : ''}
-          <div><dt>Compras</dt><dd>${compras.length}</dd></div>
-          ${lim ? `<div><dt>Limite disponível</dt><dd class="pos">${fmtBRL(lim.disponivel)}</dd></div>` : ''}
-        </dl>
-      </section>
-
-      <section class="card">
-        ${tituloCard('Próximos meses', `Parcelas que continuam e gastos fixos deste cartão.`, 'calendario')}
-        <dl class="lista">
-          <div class="destaque"><dt>Prevista para ${MESES[px.mes - 1].toLowerCase()}</dt><dd>${fmtBRL(previstaProxima)}</dd></div>
-          <div><dt>Parcelas que continuam</dt><dd>${fmtBRL(continuam.reduce((s, l) => s + l.valor, 0))}<small>${continuam.length} ${continuam.length === 1 ? 'compra' : 'compras'}</small></dd></div>
-          <div><dt>Gastos fixos</dt><dd>${fmtBRL(fixas.reduce((s, l) => s + l.valor, 0))}<small>${fixas.length} ${fixas.length === 1 ? 'item' : 'itens'}</small></dd></div>
-          <div><dt>Total ainda a pagar em parcelas</dt><dd>${fmtBRL(compromissoFuturo)}</dd></div>
-        </dl>
-      </section>
-    </div>
-
-    <div class="painel-3">
-      <section class="card">
-        ${tituloCard('Ranking de categorias', 'Onde foi gasto nesta fatura.')}
-        ${blocoRanking(compras, 'Nenhuma compra nesta fatura.')}
-      </section>
-      <section class="card">
-        ${tituloCard('Por recorrência', 'Fixas (repetem todo mês), parceladas e variáveis.')}
-        ${blocoRecorrencia(compras, 'g-rec-cartao')}
-      </section>
-      <section class="card">
-        ${tituloCard('Parcelas terminando', 'Quanto falta de cada compra parcelada.')}
-        ${terminando.length ? `<ul class="parcelas">${terminando.slice(0, 8).map(({ l, faltam }) => `<li>
+      <a class="btn" href="#/cartoes/${ano}/${mes}">${mi('chevron_left')}<span>Cartões</span></a>
+      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar fatura</span></button>`, `/${id}`)}
+    <h1 class="mf-titulo-pag">Detalhes do cartão</h1>
+    <div class="mf-detalhe">
+      <div class="mf-det-esq">
+        ${tileCartao({ c: cat, f: fat, lim }, ano, mes, { detalhe: true })}
+        ${atalhos([['ajustar', 'tune', 'Ajustar'], ['faturas', 'receipt_long', 'Faturas'], ['evolucao', 'monitoring', 'Evolução'], ['', 'pie_chart', 'Analisar', `#/graficos/${ano}/${mes}/despesas`]])}
+        <section class="card">
+          <div class="mf-cab"><div><h2>Ranking categorias</h2><p class="sub">Fatura de ${MESES[mes - 1].toLowerCase()}</p></div></div>
+          ${blocoRanking(compras, 'Nenhuma compra nesta fatura.')}
+        </section>
+        <section class="card">
+          <div class="mf-cab"><h2>Despesas por recorrência</h2></div>
+          ${blocoRecorrencia(compras, 'g-rec-cartao')}
+        </section>
+        ${terminando.length ? `<section class="card">
+          <div class="mf-cab"><div><h2>Parcelas</h2><p class="sub">Quanto falta de cada compra parcelada</p></div></div>
+          <ul class="parcelas">${terminando.slice(0, 8).map(({ l, faltam }) => `<li>
             ${iconeCat(classePorId(l.classe_id))}
             <span class="parc-txt"><b>${esc(l.descricao)}</b><small>${faltam === 0 ? '<span class="tag pos">última parcela</span>' : `termina em ${mesDaParcela(faltam)} · faltam ${faltam}`}</small>
               <span class="parc-barra"><i style="width:${(l.parcela / l.parcelas) * 100}%"></i></span></span>
             <span class="parc-val"><b>${fmtBRL(l.valor)}</b><small>${textoParcela(l)}</small></span>
-          </li>`).join('')}</ul>` : '<p class="sub">Nenhuma compra parcelada nesta fatura. Parcelas aparecem sozinhas quando o extrato traz "PARC 03/10", ou marque no lançamento.</p>'}
-      </section>
-    </div>
-
-    <section class="card">
-      <div class="card-cab"><div><h2>Extrato ${ext.tudo ? 'completo do cartão' : 'da fatura'}</h2><p class="sub">${listaExt.length} ${listaExt.length === 1 ? 'lançamento' : 'lançamentos'} · ${fmtBRL(listaExt.filter((l) => l.destino === 'despesa').reduce((s, l) => s + l.valor, 0))} em compras</p></div></div>
-      <div class="filtros-lanc">
-        <input type="search" data-ext="busca" placeholder="Buscar compra…" value="${esc(ext.busca)}" aria-label="Buscar">
-        <div class="seg" role="group" aria-label="Período"><button data-ext-tudo="0" class="${!ext.tudo ? 'ativo' : ''}">Esta fatura</button><button data-ext-tudo="1" class="${ext.tudo ? 'ativo' : ''}">Tudo do cartão</button></div>
+          </li>`).join('')}</ul>
+        </section>` : ''}
+        <section class="card">
+          <div class="mf-cab"><h2>Últimas despesas</h2></div>
+          ${ultimas.length ? ultimas.map((l) => `<button class="mf-ult" data-lanc="${l.id}">${iconeCat(classePorId(l.classe_id))}<span class="mf-ult-txt"><b>${esc(l.descricao)}</b><small>${esc(cat.banco || cat.nome)}${l.parcelas ? ` · ${textoParcela(l)}` : ''}</small></span><span class="mf-ult-lado"><b>${fmtBRL(l.valor)}</b><small>${fmtDia(l.data)}</small></span></button>`).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b></div>`}
+        </section>
+        <section class="card">
+          <div class="mf-cab"><div><h2>Últimos 12 meses</h2><p class="sub">Valor de cada fatura</p></div></div>
+          <div class="canvas-box pequeno"><canvas id="g-faturas"></canvas></div>
+        </section>
       </div>
-      <div class="extrato">${listaExt.length ? listaExt.map((l) => linhaExtrato(l)).join('') : '<p class="sub">Nada encontrado.</p>'}</div>
-    </section>
+      <section class="card mf-det-dir">
+        <div class="mf-cab"><div><h2>Extrato</h2><p class="sub">${ext.tudo ? 'Tudo do cartão' : fat ? `Fatura de ${MESES[mes - 1].toLowerCase()} · ${fmtBRL(fat.total)}` : MESES[mes - 1]}</p></div>
+          <div class="mf-cab-acoes"><div class="seg pequeno" role="group" aria-label="Período"><button data-ext-tudo="0" class="${!ext.tudo ? 'ativo' : ''}">Fatura</button><button data-ext-tudo="1" class="${ext.tudo ? 'ativo' : ''}">Tudo</button></div></div></div>
+        <div class="mf-busca-mini">${ICON.busca}<input type="search" data-ext="busca" placeholder="Buscar compra…" value="${esc(ext.busca)}" aria-label="Buscar"></div>
+        ${extratoPorDia(listaExt, (dia) => ({ rotulo: 'Fatura', valor: faturaAte(dia) }), 'Nenhuma compra nesta fatura.')}
+      </section>
+    </div>`;
 
-    <section class="card grafico">
-      ${tituloCard('Últimas 12 faturas', 'Valor de cada fatura do cartão.', 'grafico')}
-      <div class="canvas-box pequeno"><canvas id="g-faturas"></canvas></div>
-    </section>`;
-
-  main.querySelector('[data-a="editar-cartao"]').addEventListener('click', () => abrirConta(cat));
+  const acoes = { ajustar: () => abrirConta(cat), faturas: () => abrirHistoricoFaturas(cat, ano, mes), evolucao: () => abrirEvolucao(cat, ano, mes) };
+  main.querySelectorAll('[data-atalho]').forEach((b) => b.addEventListener('click', () => acoes[b.dataset.atalho]?.()));
+  main.querySelectorAll('[data-novo]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano, mes }, { destino: 'despesa', categoria_id: id })));
+  main.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirConta(cat)));
+  main.querySelectorAll('[data-fatura]').forEach((el) => {
+    el.addEventListener('click', () => abrirFatura(cat, ano, mes));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrirFatura(cat, ano, mes); });
+  });
   main.querySelectorAll('[data-ext-tudo]').forEach((b) => b.addEventListener('click', () => { ext.tudo = b.dataset.extTudo === '1'; render(); }));
   const busca = main.querySelector('[data-ext="busca"]');
   busca.addEventListener('input', () => {
@@ -4033,10 +4144,10 @@ function renderCartao(main, ano, mes, id) {
   if (canvas && window.Chart) {
     const meses = Array.from({ length: 12 }, (_, i) => { const d = new Date(ano, mes - 12 + i, 1); return { ano: d.getFullYear(), mes: d.getMonth() + 1 }; });
     const vals = meses.map((p) => { const f = faturaDoMes(cat, p.ano, p.mes); return f ? f.total : S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`)).reduce((s, l) => s + l.valor, 0); });
-    const cor = corCat(cat);
+    const cor = cssVar('--azul');
     S.charts.push(new Chart(canvas, {
       type: 'bar',
-      data: { labels: meses.map((p) => `${MESES_CURTO[p.mes - 1]}/${String(p.ano).slice(2)}`), datasets: [{ label: 'Fatura', data: vals, backgroundColor: meses.map((_, i) => (i === 11 ? cor : cor + '99')), borderRadius: 6, maxBarThickness: 34 }] },
+      data: { labels: meses.map((p) => `${MESES_CURTO[p.mes - 1]}.`), datasets: [{ label: 'Fatura', data: vals, backgroundColor: meses.map((_, i) => (i === 11 ? cor : cor + 'aa')), borderRadius: 999, borderSkipped: false, maxBarThickness: 16 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => fmtBRL(c.parsed.y) } } },
         scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted') } }, y: { grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--muted'), callback: (v) => v.toLocaleString('pt-BR') } } } },
     }));
@@ -4048,65 +4159,75 @@ function renderConta(main, ano, mes, id) {
   const cat = S.data.categorias.find((c) => c.id === id);
   if (!cat) { location.hash = `#/contas/${ano}/${mes}`; return; }
   const pre = `${ano}-${pad2(mes)}`;
+  const hoje = isoHoje();
   const m = movimentoConta(cat, ano, mes);
-  const doMes = S.data.lancamentos.filter((l) => l.categoria_id === id && String(l.data).startsWith(pre))
-    .sort((a, b) => a.data.localeCompare(b.data) || (sentidoDe(a) === 'entrada' ? -1 : 1));
-  // Saldo linha a linha (como no extrato do banco), do saldo do início do mês
-  let corrente = m.saldoInicio;
-  const comSaldo = doMes.map((l) => { corrente = Math.round((corrente + comSinal(l)) * 100) / 100; return { l, saldo: corrente }; });
-  const despesas = doMes.filter((l) => l.destino === 'despesa');
-  const ultimas = [...despesas].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 6);
+  const doMes = S.data.lancamentos.filter((l) => l.categoria_id === id && String(l.data).startsWith(pre));
+  const soma = (ls) => ls.reduce((s, l) => s + l.valor, 0);
+  const ef = (ls) => soma(ls.filter((l) => l.data <= hoje)), pe = (ls) => soma(ls.filter((l) => l.data > hoje));
+  const rec = doMes.filter((l) => l.destino !== 'transferencia' && sentidoDe(l) === 'entrada');
+  const desp = doMes.filter((l) => l.destino !== 'transferencia' && sentidoDe(l) === 'saida');
+  const tEnt = doMes.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'entrada');
+  const tSai = doMes.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'saida');
   const temSaldo = cat.saldo_inicial !== null && cat.saldo_inicial !== undefined;
-  const pa = anterior(ano, mes);
-  const mAnt = movimentoConta(cat, pa.ano, pa.mes);
+  const ehAtual = hoje.startsWith(pre);
+  const saldoHoje = saldoConta(cat, ehAtual ? hoje : isoFim(ano, mes));
+  const despesas = desp.filter((l) => l.destino === 'despesa');
+  const ultimas = [...despesas].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 8);
   const fc = S.extConta || (S.extConta = { busca: '' });
-  const listaExt = comSaldo.filter(({ l }) => !fc.busca || normDesc(l.descricao).includes(normDesc(fc.busca))).reverse();
+  const listaExt = doMes.filter((l) => !fc.busca || normDesc(l.descricao).includes(normDesc(fc.busca)));
+  const mov = (ic, cor, nome, ls) => `<div class="mf-mov"><span class="mf-mov-ic" style="--cor:${cor}">${mi(ic)}</span><div class="mf-mov-txt"><b>${nome}</b><small>Efetivadas</small><small>Pendentes</small></div>
+    <div class="mf-mov-val"><b>${fmtBRL(ef(ls))}</b><small>${fmtBRL(ef(ls))}</small><small>${fmtBRL(pe(ls))}</small></div></div>`;
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/contas', `
-      <a class="btn" href="#/contas/${ano}/${mes}">‹ <span>Todas as contas</span></a>
-      <button class="btn" data-a="editar-conta">${ICON.editar}<span>Saldo inicial</span></button>
+      <a class="btn" href="#/contas/${ano}/${mes}">${mi('chevron_left')}<span>Contas</span></a>
       <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`, `/${id}`)}
-
-    <section class="conta-cab card">
-      <div class="conta-ident">${avatarConta(cat)}<div><h2>${esc(cat.banco || cat.nome)}</h2><p class="sub">${esc(cat.banco ? cat.nome : '')}${cat.subtipo ? ` · ${esc(SUBTIPOS[cat.subtipo] || '')}` : ''}</p></div></div>
-      <div class="kpis-linha">
-        <div class="kpi-pill"><span class="kpi-ic" style="--cor:var(--accent)">${ICON.banco}</span><div><small>Saldo ${ano === new Date().getFullYear() && mes === new Date().getMonth() + 1 ? 'atual' : `no fim de ${MESES_CURTO[mes - 1].toLowerCase()}`}</small><strong class="${cls(m.saldoFim)}">${temSaldo ? fmtBRL(m.saldoFim) : '—'}</strong></div></div>
-        <div class="kpi-pill"><span class="kpi-ic" style="--cor:var(--pos)">↓</span><div><small>Entradas consolidadas</small><strong class="pos">${fmtBRL(m.receitas + m.transfEntrada)}</strong></div></div>
-        <div class="kpi-pill"><span class="kpi-ic" style="--cor:var(--neg)">↑</span><div><small>Saídas consolidadas</small><strong class="neg">${fmtBRL(m.despesas + m.transfSaida)}</strong></div></div>
-        <div class="kpi-pill"><span class="kpi-ic" style="--cor:#f59e0b">=</span><div><small>Resultado do mês</small><strong class="${cls(m.receitas - m.despesas)}">${fmtBRL(m.receitas - m.despesas)}</strong>${chipVariacao(m.receitas - m.despesas, mAnt.receitas - mAnt.despesas)}</div></div>
+    <h1 class="mf-titulo-pag">Detalhes da conta</h1>
+    <div class="mf-detalhe">
+      <div class="mf-det-esq">
+        <section class="card mf-conta-card">
+          <div class="mf-cartao-cab">${avatarConta(cat)}<div class="mf-cartao-nome"><b>${esc(cat.nome)}</b><small>${esc(SUBTIPOS[cat.subtipo] || 'Conta')}${cat.banco ? ` • ${esc(cat.banco)}` : ''}</small></div>
+            <div class="mf-cartao-acoes"><button type="button" class="mf-ic" data-a="editar-conta" title="Ajustar tipo e saldo inicial" aria-label="Ajustar a conta">${ICON.editar}</button></div></div>
+          <div class="mf-linha-saldo"><span>Saldo inicial</span><b>${temSaldo ? fmtBRL(m.saldoInicio) : '—'}</b></div>
+          <h3 class="sub-secao">Movimentação</h3>
+          ${mov('south', 'var(--pos)', 'Receitas', rec)}
+          ${mov('call_received', 'var(--pos)', 'Transf. creditadas', tEnt)}
+          ${mov('call_made', 'var(--neg)', 'Transf. debitadas', tSai)}
+          ${mov('north', 'var(--neg)', 'Despesas', desp)}
+          <div class="mf-saldo-final"><span>${ehAtual ? 'Saldo atual' : 'Saldo final'}</span><strong class="${saldoHoje < 0 ? 'neg' : ''}">${temSaldo ? fmtBRL(saldoHoje) : '—'}</strong></div>
+          <dl class="mf-fluxo-tab"><div><dt>Saldo previsto (fim do mês)</dt><dd>${temSaldo ? fmtBRL(m.saldoFim) : '—'}</dd></div>
+            <div><dt>Resultado do mês (sem o saldo inicial)</dt><dd class="${cls(m.saldoFim - m.saldoInicio)}">${fmtBRL(m.saldoFim - m.saldoInicio)}</dd></div></dl>
+          ${!temSaldo ? '<p class="hint aviso-txt">Informe o saldo inicial (lápis acima) para o site calcular o saldo da conta dia a dia.</p>' : ''}
+        </section>
+        ${atalhos([['', 'receipt_long', 'Extrato', `#/lancamentos/${ano}/${mes}/extrato`], ['ajustar', 'tune', 'Ajustar'], ['importar', 'upload_file', 'Importar'], ['', 'pie_chart', 'Analisar', `#/graficos/${ano}/${mes}/outros`]])}
+        <section class="card">
+          <div class="mf-cab"><h2>Fluxo de caixa</h2></div>
+          <div class="canvas-box" style="height:220px"><canvas id="g-fluxo-conta"></canvas></div>
+          <dl class="mf-fluxo-tab">
+            <div><dt><i class="ponto azul"></i> Saldo inicial</dt><dd>${fmtBRL(m.saldoInicio)}</dd></div>
+            <div><dt><i class="ponto pos"></i> Entradas</dt><dd>${fmtBRL(soma(rec) + soma(tEnt))}</dd></div>
+            <div><dt><i class="ponto neg"></i> Saídas</dt><dd>${fmtBRL(soma(desp) + soma(tSai))}</dd></div>
+            <div class="destaque"><dt>Saldo no fim</dt><dd>${fmtBRL(m.saldoFim)}</dd></div>
+          </dl>
+        </section>
+        <section class="card">
+          <div class="mf-cab"><h2>Despesas por categoria</h2></div>
+          ${blocoRanking(despesas, 'Nenhuma despesa nesta conta no mês.')}
+        </section>
+        <section class="card">
+          <div class="mf-cab"><h2>Últimas despesas</h2></div>
+          ${ultimas.length ? ultimas.map((l) => `<button class="mf-ult" data-lanc="${l.id}">${iconeCat(classePorId(l.classe_id))}<span class="mf-ult-txt"><b>${esc(l.descricao)}</b><small>${esc(cat.nome)}</small></span><span class="mf-ult-lado"><b>${fmtBRL(l.valor)}</b><small>${fmtDia(l.data)}</small></span></button>`).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b></div>`}
+        </section>
       </div>
-      ${!temSaldo ? '<p class="hint aviso-txt">Informe o saldo inicial (botão acima) para o site calcular o saldo da conta dia a dia.</p>' : ''}
-    </section>
-
-    <div class="painel-3">
-      <section class="card">
-        ${tituloCard('Despesas por categoria', `Saídas de ${MESES[mes - 1].toLowerCase()} nesta conta.`)}
-        ${blocoRanking(despesas, 'Nenhuma despesa nesta conta no mês.')}
+      <section class="card mf-det-dir" id="extrato-conta">
+        <div class="mf-cab"><div><h2>Extrato</h2><p class="sub">${temSaldo ? fmtBRL(saldoHoje) : MESES[mes - 1]}</p></div></div>
+        <div class="mf-busca-mini">${ICON.busca}<input type="search" data-ext="busca" placeholder="Buscar no extrato…" value="${esc(fc.busca)}" aria-label="Buscar"></div>
+        ${extratoPorDia(listaExt, temSaldo ? (dia) => ({ rotulo: dia > hoje ? 'Saldo previsto' : 'Saldo', valor: saldoConta(cat, dia) }) : null, 'Nenhuma movimentação neste mês.')}
       </section>
-      <section class="card">
-        ${tituloCard('Últimas despesas')}
-        <div class="extrato compacto">${ultimas.length ? ultimas.map((l) => linhaExtrato(l)).join('') : '<p class="sub">Nenhuma despesa no mês.</p>'}</div>
-      </section>
-      <section class="card">
-        ${tituloCard('Resumo do mês', 'Como o saldo andou.')}
-        <dl class="lista">
-          <div><dt>Saldo no início</dt><dd>${temSaldo ? fmtBRL(m.saldoInicio) : '—'}</dd></div>
-          <div><dt>Receitas</dt><dd class="pos">+ ${fmtBRL(m.receitas)}</dd></div>
-          <div><dt>Despesas</dt><dd class="neg">− ${fmtBRL(m.despesas)}</dd></div>
-          <div><dt>Transferências recebidas</dt><dd>+ ${fmtBRL(m.transfEntrada)}</dd></div>
-          <div><dt>Transferências enviadas</dt><dd>− ${fmtBRL(m.transfSaida)}</dd></div>
-          <div class="destaque"><dt>Saldo no fim</dt><dd class="${cls(m.saldoFim)}">${temSaldo ? fmtBRL(m.saldoFim) : '—'}</dd></div>
-        </dl>
-      </section>
-    </div>
+    </div>`;
 
-    <section class="card">
-      <div class="card-cab"><div><h2>Extrato de ${MESES[mes - 1].toLowerCase()}</h2><p class="sub">Tudo o que passou nesta conta, com o saldo depois de cada movimentação.</p></div></div>
-      <div class="filtros-lanc"><input type="search" data-ext="busca" placeholder="Buscar no extrato…" value="${esc(fc.busca)}" aria-label="Buscar"></div>
-      <div class="extrato">${listaExt.length ? listaExt.map(({ l, saldo }) => linhaExtrato(l, { saldo: temSaldo ? saldo : null })).join('') : '<p class="sub">Nenhuma movimentação neste mês.</p>'}</div>
-    </section>`;
-
+  const acoes = { ajustar: () => abrirConta(cat), importar: () => abrirImportacao({ ano, mes }) };
+  main.querySelectorAll('[data-atalho]').forEach((b) => b.addEventListener('click', () => acoes[b.dataset.atalho]?.()));
   main.querySelector('[data-a="editar-conta"]').addEventListener('click', () => abrirConta(cat));
   const busca = main.querySelector('[data-ext="busca"]');
   busca.addEventListener('input', () => {
@@ -4114,6 +4235,19 @@ function renderConta(main, ano, mes, id) {
     renderConta._t = setTimeout(() => { fc.busca = busca.value; render(); const b2 = app.querySelector('[data-ext="busca"]'); if (b2) { b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250);
   });
   bindExtrato(main, ano, mes);
+  const g = main.querySelector('#g-fluxo-conta');
+  if (g && window.Chart) {
+    const ent = soma(rec) + soma(tEnt), sai = soma(desp) + soma(tSai);
+    S.charts.push(new Chart(g, {
+      type: 'bar',
+      data: { labels: ['Entradas', 'Saídas', 'Saldo no fim'], datasets: [
+        { label: 'Saldo inicial', data: [m.saldoInicio, 0, 0], backgroundColor: '#2dd4bf77', borderRadius: 6, stack: 's' },
+        { label: 'Valor', data: [ent, sai, m.saldoFim], backgroundColor: [cssVar('--c-receita'), cssVar('--c-despesa'), cssVar('--azul')], borderRadius: 6, stack: 's' },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBRL(c.parsed.y)}` } } },
+        scales: { x: { stacked: true, grid: { display: false }, ticks: { color: cssVar('--muted') } }, y: { stacked: true, grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--muted') } } } },
+    }));
+  }
 }
 
 /* ========================================================= classificar */
