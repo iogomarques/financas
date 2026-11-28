@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128202719';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128202719';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128202719';
-import { lerPlanilha } from './importer.js?v=20261128202719';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128202719';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128202719';
-import { ILUSTRA } from './ilustra.js?v=20261128202719';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128203616';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128203616';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128203616';
+import { lerPlanilha } from './importer.js?v=20261128203616';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128203616';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128203616';
+import { ILUSTRA } from './ilustra.js?v=20261128203616';
 
 const app = document.getElementById('app');
 const S = {
@@ -2070,9 +2070,52 @@ function totaisControle(ano, mes) {
 }
 
 /** Bolinha colorida da conta (cor do cartão escolhida em Ajustes). */
+/* Logos dos bancos (como no Minhas Finanças). Logos coloridos do conjunto "theSVG" (licença MIT,
+   https://github.com/glincker/thesvg), guardados em icons/bancos. Bancos sem logo livre ganham um selo
+   com as cores e as letras do banco. O banco é reconhecido pelo campo "Banco" (ou pelo nome) da conta. */
+const BANCOS = [
+  [/santander/, { logo: 'santander' }],
+  [/bradesco/, { logo: 'bradesco' }],
+  [/ita[uú]/, { logo: 'itau' }],
+  [/nubank|\bnu\b|nu pagamentos/, { logo: 'nubank' }],
+  [/mercado ?pago/, { logo: 'mercado-pago' }],
+  [/picpay/, { logo: 'picpay' }],
+  [/pagbank|pagseguro/, { logo: 'pagseguro' }],
+  [/\bneon\b/, { logo: 'neon' }],
+  [/\bwise\b/, { logo: 'wise' }],
+  [/paypal/, { logo: 'paypal' }],
+  [/\bc6\b|c6 ?bank/, { selo: 'C6', bg: '#121212', tx: '#ffffff' }],
+  [/\binter\b|banco inter/, { selo: 'inter', bg: '#ff7a00', tx: '#ffffff', pequeno: true }],
+  [/banco do brasil|\bbb\b/, { selo: 'BB', bg: '#fcfc30', tx: '#465eff' }],
+  [/caixa/, { selo: 'CX', bg: '#005ca9', tx: '#f39200' }],
+  [/\bbtg\b/, { selo: 'btg', bg: '#0b2341', tx: '#ffffff', pequeno: true }],
+  [/\bxp\b/, { selo: 'XP', bg: '#000000', tx: '#ffe000' }],
+  [/sicredi/, { selo: 'S', bg: '#3fa110', tx: '#ffffff' }],
+  [/sicoob/, { selo: 'S', bg: '#003641', tx: '#00ae9d' }],
+  [/banrisul/, { selo: 'B', bg: '#004b8d', tx: '#ffffff' }],
+  [/safra/, { selo: 'S', bg: '#0d2240', tx: '#c9a961' }],
+  [/original/, { selo: 'O', bg: '#00a868', tx: '#ffffff' }],
+];
+const bancoDe = (cat) => {
+  const n = normDesc(`${cat.banco || ''} ${cat.nome || ''}`);
+  return (BANCOS.find(([re]) => re.test(n)) || [])[1] || null;
+};
+/** Bandeira do cartão pelo nome ("Visa", "Master"), para o selinho no canto do logo. */
+const bandeiraDe = (cat) => {
+  if (cat.tipo !== 'credito') return null;
+  const n = normDesc(`${cat.nome || ''} ${cat.titular || ''} ${cat.banco || ''}`);
+  return /\bvisa\b/.test(n) ? 'visa' : /master/.test(n) ? 'mastercard' : null;
+};
+
+/** Círculo da conta: logo do banco (ou selo), senão a inicial com a cor escolhida em Ajustes. */
 function avatarConta(cat) {
+  const b = bancoDe(cat);
+  const band = bandeiraDe(cat);
+  const selinho = band ? `<img class="av-bandeira" src="icons/bancos/${band}.svg" alt="" loading="lazy">` : '';
+  if (b?.logo) return `<span class="avatar-conta logo" title="${esc(cat.banco || cat.nome)}"><img src="icons/bancos/${b.logo}.svg" alt="" loading="lazy">${selinho}</span>`;
+  if (b?.selo) return `<span class="avatar-conta selo ${b.pequeno ? 'pequeno' : ''}" style="--cv-bg:${b.bg};--cv-tx:${b.tx}" title="${esc(cat.banco || cat.nome)}">${b.selo}${selinho}</span>`;
   const e = ESTILOS[estiloDe(cat)];
-  return `<span class="avatar-conta" style="--cv-bg:${e.bg};--cv-tx:${e.tx}">${esc((cat.banco || cat.nome || '?').trim()[0].toUpperCase())}</span>`;
+  return `<span class="avatar-conta" style="--cv-bg:${e.bg};--cv-tx:${e.tx}">${esc((cat.banco || cat.nome || '?').trim()[0].toUpperCase())}${selinho}</span>`;
 }
 
 /** "↑ 12% vs mês anterior" em forma de etiqueta. */
@@ -5228,7 +5271,7 @@ function renderAjuda(main) {
           ${GLOSSARIO.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
         </dl>
       </details>
-      <p class="hint creditos">Ilustrações 3D: Fluent Emoji, da Microsoft (licença MIT).</p>
+      <p class="hint creditos">Ícones: Material Symbols, do Google (licença Apache 2.0). Logos dos bancos: conjunto theSVG (licença MIT); as marcas pertencem aos próprios bancos. Ilustrações 3D: Fluent Emoji, da Microsoft (MIT).</p>
     </section>`;
 }
 

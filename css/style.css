@@ -1906,3 +1906,15 @@ dialog.mf-config-dlg { width: min(560px, calc(100vw - 24px)); }
 .layout.compacto .nav-botao span { display: none; }
 button.mf-cab-ic { border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; }
 button.mf-cab-ic:hover { background: var(--surface-2); }
+
+/* Logos dos bancos no círculo da conta/cartão (theSVG, MIT) */
+.avatar-conta { position: relative; }
+.avatar-conta.logo { background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08); }
+.avatar-conta.logo > img:first-child { width: 64%; height: 64%; object-fit: contain; }
+.avatar-conta.selo { font-weight: 800; letter-spacing: -.02em; }
+.avatar-conta.selo.pequeno { font-size: .62rem; font-weight: 700; letter-spacing: 0; }
+.mf-cartao-cab .avatar-conta.selo.pequeno { font-size: .78rem; }
+.av-bandeira { position: absolute; right: -4px; bottom: -3px; width: 18px; height: 12px; padding: 1px; border-radius: 3px; background: #fff; object-fit: contain; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.mf-cartao-cab .avatar-conta, .mf-item .avatar-conta { border-radius: 12px; }
+.mf-tabela .conta-nome, .mf-tabela .conta-nome > span { text-align: start; justify-items: start; justify-content: flex-start; }
+.mf-tabela .avatar-conta { width: 38px; height: 38px; }
