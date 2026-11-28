@@ -1497,8 +1497,8 @@ b, strong { font-weight: 620; }
 .mf-cab-ic svg { width: 18px; height: 18px; }
 
 /* saldo: inicial → atual → previsto, ligados por uma linha */
-a.mf-saldo { display: grid; gap: 1.1rem; align-content: center; color: inherit; text-decoration: none; position: relative; padding-inline-start: 1.1rem; }
-a.mf-saldo::before { content: ""; position: absolute; inset-inline-start: calc(1.1rem + 11px); top: 2.2rem; bottom: 2.2rem; border-inline-start: 2px dashed var(--border); }
+.mf-saldo { display: grid; gap: 1.1rem; align-content: center; color: inherit; text-decoration: none; position: relative; padding-inline-start: 1.1rem; }
+.mf-saldo::before { content: ""; position: absolute; inset-inline-start: calc(1.1rem + 11px); top: 2.2rem; bottom: 2.2rem; border-inline-start: 2px dashed var(--border); }
 a.mf-saldo:hover { box-shadow: var(--shadow-hover); }
 .mf-passo { display: flex; align-items: center; gap: .9rem; position: relative; }
 .mf-passo > div { display: grid; min-width: 0; }
@@ -1637,3 +1637,64 @@ a.mf-saldo:hover { box-shadow: var(--shadow-hover); }
 .mf-ext-tot > div { padding: .6rem .7rem; border-radius: 10px; background: var(--surface-2); }
 .mf-ext-tot dt { color: var(--muted); font-size: .75rem; }
 .mf-ext-tot dd { margin: 0; font-weight: 600; }
+
+/* Gráficos: abas e blocos no estilo Minhas Finanças */
+.mf-abas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--border); }
+.mf-abas a { padding: .8rem .5rem; text-align: center; text-decoration: none; color: var(--muted); font-weight: 550; font-size: .92rem; border-bottom: 3px solid transparent; }
+.mf-abas a:hover { color: var(--text); }
+.mf-abas a.ativo.despesas { color: var(--neg); border-color: var(--neg); }
+.mf-abas a.ativo.receitas { color: var(--pos); border-color: var(--pos); }
+.mf-abas a.ativo.outros { color: #60a5fa; border-color: #60a5fa; }
+.mf-lado-lista { display: grid; gap: .1rem; margin-top: .8rem; }
+.mf-lado-item { display: grid; grid-template-columns: auto 1fr auto 3rem; align-items: center; gap: .6rem; padding: .55rem .7rem; border-radius: 10px; background: var(--surface-2); font-size: .88rem; }
+.mf-lado-item b { font-weight: 600; }
+.mf-lado-item small { color: var(--muted); text-align: end; }
+.mf-saude-topo { display: flex; align-items: center; gap: 1rem; margin-bottom: .5rem; }
+.mf-saude-topo .sub { margin: .35rem 0 0; }
+.mf-nota { flex: none; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; border: 7px solid var(--border); }
+.mf-nota strong { font-size: 1.6rem; line-height: 1; }
+.mf-nota small { color: var(--muted); font-size: .68rem; margin-top: -.6rem; }
+.mf-nota.boa { border-color: var(--pos); } .mf-nota.media { border-color: #f59e0b; } .mf-nota.ruim { border-color: var(--neg); }
+.mf-destaque { display: flex; gap: .8rem; align-items: flex-start; margin-top: .8rem; padding: .8rem; border-radius: 12px; background: var(--surface-2); }
+.mf-destaque-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, #60a5fa 22%, transparent); color: #60a5fa; }
+.mf-destaque small { display: block; color: #60a5fa; font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.mf-destaque b { font-weight: 600; }
+.mf-destaque p { margin: .15rem 0 0; font-size: .85rem; }
+.mf-fluxo-tab { display: grid; margin: .8rem 0 0; padding: .4rem .8rem; border-radius: 12px; background: var(--surface-2); }
+.mf-fluxo-tab > div { display: flex; justify-content: space-between; padding: .4rem 0; font-size: .88rem; }
+.mf-fluxo-tab dt { color: var(--muted); display: inline-flex; align-items: center; gap: .45rem; }
+.mf-fluxo-tab dd { margin: 0; font-weight: 600; }
+.mf-fluxo-tab .destaque { border-top: 1px solid var(--border); }
+
+/* Categorias (estrutura Minhas Finanças) */
+.mf-cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .mf-cat-grid { grid-template-columns: minmax(0, 1fr); } }
+.mf-tabela tr.selecionada td { background: var(--surface-2); }
+.mf-tabela tr.selecionada td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.mf-acoes { display: inline-flex; gap: .1rem; }
+.mf-acoes .mf-ic { width: 30px; height: 30px; }
+.mf-acoes .mf-ic svg { width: 16px; height: 16px; }
+.mf-tab-pe { display: flex; justify-content: space-between; margin-top: .6rem; padding-top: .7rem; border-top: 1px solid var(--border); font-size: .85rem; color: var(--muted); }
+.mf-tab-pe b { color: var(--text); }
+.mf-btn-sub { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+/* janela Detalhes da categoria */
+dialog.mf-det { width: min(720px, calc(100vw - 24px)); }
+.mf-det-cab { display: grid !important; grid-template-columns: 40px 1fr 40px; align-items: center; text-align: center; }
+.mf-det-cab h2 { margin: 0; }
+.mf-det-mes { display: flex; justify-content: center; align-items: center; gap: 1rem; padding: .4rem; border-radius: 12px; background: var(--surface-2); }
+.mf-det-mes .mf-ic { font-size: 1.3rem; }
+.mf-det-nome { display: flex; align-items: center; gap: .6rem; margin: .9rem 0 .7rem; font-size: 1.05rem; }
+.mf-det-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.2rem; padding: 1rem; border-radius: 14px; background: var(--surface-2); }
+@media (max-width: 600px) { .mf-det-grade { grid-template-columns: minmax(0, 1fr); } }
+.mf-det-item { display: flex; gap: .6rem; align-items: flex-start; }
+.mf-det-ic { flex: none; color: var(--muted); display: grid; }
+.mf-det-ic svg { width: 18px; height: 18px; }
+.mf-det-item small { color: var(--muted); font-size: .78rem; }
+.mf-det-item b { display: block; font-weight: 700; }
+.mf-det-item p { margin: .15rem 0 0; font-size: .78rem; color: var(--muted); }
+.mf-det-evol { margin-top: 1rem; padding: 1rem; border-radius: 14px; background: var(--surface-2); }
+.mf-det-evol-n { display: flex; justify-content: space-between; margin: .6rem 0; }
+.mf-det-evol-n > div { display: grid; }
+.mf-det-evol-n > div:last-child { text-align: end; }
+.mf-det-evol-n small { color: var(--muted); font-size: .78rem; }
+.mf-det-evol-n strong { font-size: 1.15rem; }

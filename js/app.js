@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128194546';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128194546';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128194546';
-import { lerPlanilha } from './importer.js?v=20261128194546';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128194546';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128194546';
-import { ILUSTRA } from './ilustra.js?v=20261128194546';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128195158';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128195158';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128195158';
+import { lerPlanilha } from './importer.js?v=20261128195158';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128195158';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128195158';
+import { ILUSTRA } from './ilustra.js?v=20261128195158';
 
 const app = document.getElementById('app');
 const S = {
@@ -488,16 +488,15 @@ function rota() {
   if (h[0] === 'geral') return { view: 'geral' };
   const ano = Number(h[1]), mes = Number(h[2]);
   if (['lancamentos', 'classificar', 'cartoes', 'contas', 'calendario', 'graficos'].includes(h[0])) {
-    const aba = h[0] === 'lancamentos' ? h[3] || 'despesas' : undefined; // aba de Transações
+    const aba = h[0] === 'lancamentos' || h[0] === 'graficos' ? h[3] || 'despesas' : undefined; // aba de Transações / Gráficos
     const id = h[0] === 'cartoes' || h[0] === 'contas' ? h[3] || null : null; // página de um cartão / conta
     if (ano && mes >= 1 && mes <= 12) return { view: h[0], ano, mes, aba, id };
     return { view: h[0], ...mesPadrao(), aba, id };
   }
-  // A antiga tela Categorias agora fica dentro de Gráficos
+  // Categorias (como no Minhas Finanças): abas Despesas / Receitas / Contas
   if (h[0] === 'categorias') {
-    if (ano && !h[2]) { S.grafPer = 'ano'; return { view: 'graficos', ano, mes: 12 }; }
-    if (ano && mes >= 1 && mes <= 12) return { view: 'graficos', ano, mes };
-    return { view: 'graficos', ...mesPadrao() };
+    if (ano && mes >= 1 && mes <= 12) return { view: 'categorias', ano, mes, aba: h[3] || 'despesas' };
+    return { view: 'categorias', ...mesPadrao(), aba: 'despesas' };
   }
   if (h[0] === 'mes' && ano && mes >= 1 && mes <= 12) return { view: 'mes', ano, mes };
   return { view: 'mes', ...mesPadrao() };
@@ -592,8 +591,9 @@ function render() {
   else if (r.view === 'cartoes') (r.id && ehControle() ? renderCartao(main, r.ano, r.mes, r.id) : renderCartoes(main, r.ano, r.mes));
   else if (r.view === 'lancamentos') renderLancamentos(main, r.ano, r.mes, r.aba);
   else if (r.view === 'calendario') renderCalendario(main, r.ano, r.mes);
-  else if (r.view === 'graficos') renderGraficos(main, r.ano, r.mes);
+  else if (r.view === 'graficos') renderGraficos(main, r.ano, r.mes, r.aba);
   else if (r.view === 'classificar') renderClassificar(main, r.ano, r.mes);
+  else if (r.view === 'categorias') renderCategorias(main, r.ano, r.mes, r.aba);
   else if (r.view === 'geral') renderGeral(main);
   else if (r.view === 'ano') renderAno(main, r.ano, r.aba);
   else if (r.view === 'ajuda') renderAjuda(main);
@@ -622,6 +622,7 @@ function shell(r) {
         ${item(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, pendentes ? `<b class="badge">${pendentes > 99 ? '99+' : pendentes}</b>` : '')}
         <span class="nav-titulo nav-sep">Analisar</span>
         ${item(`#/graficos${sufixoMes}`, 'graficos', 'Gráficos', ICON.grafico)}
+        ${item(`#/categorias${sufixoMes}`, 'categorias', 'Categorias', ICON.categorias, '', 'so-desktop')}
         ${item(`#/calendario${sufixoMes}`, 'calendario', 'Calendário', ICON.calendario, '', 'so-desktop')}
         ${item(`#/ano/${ano}`, 'ano', 'Ano', ICON.ano, '', 'so-desktop')}
         ${item('#/geral', 'geral', 'Todos os anos', ICON.geral, '', 'so-desktop')}
@@ -1012,155 +1013,114 @@ function renderMes(main, ano, mes) {
   const pctMeta = metaInvest > 0 ? Math.min(100, ((l.investimento ?? 0) / metaInvest) * 100) : 0;
   const prox = seguinte(ano, mes);
 
+  // Estrutura do Minhas Finanças: principal à esquerda (saldo, gráfico, visão geral, cartões e contas)
+  // e lateral à direita (para onde foi o dinheiro, divisão da receita, ano)
+  const saldoPrev = l.saldoFin ?? (l.saldoIni !== null && l.saldoIni !== undefined ? l.saldoIni + sobra : null);
+  const itemCat = (cat) => {
+    const v = l.desp[cat.id];
+    const media = st.porCategoria.find((x) => x.cat.id === cat.id)?.media;
+    return `<a class="mf-item" href="#/cartoes/${ano}/${mes}" data-sel-cartao="${cat.id}">${avatarConta(cat)}
+      <span class="mf-item-txt"><b>${esc(cat.banco || cat.nome)}${cat.banco && cat.nome ? ` <span class="sub">${esc(cat.nome)}</span>` : ''}</b><small>Média de ${ano}: ${fmtBRL(media || 0)}</small></span>
+      <span class="mf-item-val"><b>${v === null || v === undefined ? '—' : fmtBRL(v)}</b>${chipVariacao(v, ant.desp[cat.id], true)}</span></a>`;
+  };
   main.innerHTML = `${topo}
-    <div class="mes-grid">
-      <section class="card hero">
-        <div class="hero-cab">
-          <div>
-            <span class="rotulo">Sobra do mês (receita − despesas)</span>
-            <strong class="valor-grande ${cls(sobra)}">${grande(sobra)}</strong>
-            <p class="sub">${receita > 0
-              ? sobra >= 0 ? `<span class="pos">${Math.round((sobra / receita) * 100)}% da receita</span> ficou com você`
-                : `<span class="neg">gastou ${fmtBRL(-sobra)} além da receita</span>`
-              : 'sem receita lançada'} ${delta(sobra, ant.saldoMes, vsAnt)}</p>
+    <div class="mf-grid">
+      <div class="mf-principal">
+        <div class="mf-topo">
+          <div class="card mf-saldo mf-saldo-org">
+            <div class="mf-passo"><span class="mf-bolinha feita">${ICON.check}</span><div><strong>${fmtBRL(l.saldoIni)}</strong><span>Saldo no dia 1º</span></div></div>
+            <div class="mf-passo atual"><span class="mf-bolinha"></span><div><strong class="mf-saldo-valor ${sobra < 0 ? 'neg' : 'pos'}">${fmtBRL(sobra)}</strong><span>Sobra do mês</span></div></div>
+            <div class="mf-passo"><span class="mf-bolinha prev">${ICON.relogio}</span><div><strong>${fmtBRL(saldoPrev)}</strong><span>${l.saldoFin === null || l.saldoFin === undefined ? 'Previsto' : `Saldo em 1º de ${MESES_CURTO[prox.mes - 1].toLowerCase()}`}</span></div></div>
           </div>
-          <div class="hero-lado">
-            <div><span>Receita</span><strong>${fmtBRL(l.receita)}</strong>${delta(l.receita, ant.receita, vsAnt)}</div>
-            <div><span>Despesas</span><strong>${fmtBRL(l.totalDesp)}</strong>${delta(l.totalDesp, ant.totalDesp, vsAnt, true)}</div>
-          </div>
-          <div class="ilustra hero-ilustra">${ILUSTRA.carteira}</div>
+          <section class="card mf-evol">
+            <div class="mf-cab"><div><h2>Últimos 6 meses</h2><p class="sub">Receita, despesas e sobra</p></div><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a></div>
+            <div class="canvas-box mf-evol-box"><canvas id="g-mes"></canvas></div>
+          </section>
         </div>
-        <div class="barra-empilhada" role="img" aria-label="Divisão da receita">
-          ${partes.map((x) => `<span style="width:${(x.valor / base) * 100}%;background:${x.cor}" title="${esc(x.nome)}: ${fmtBRL(x.valor)}"></span>`).join('')}
-        </div>
-        <ul class="legenda">
-          ${partes.map((x) => `<li><span class="dot" style="background:${x.cor}"></span><span>${esc(x.nome)}</span><b>${fmtBRL(x.valor)}${pctReceita(x.valor)}</b></li>`).join('')}
-        </ul>
-      </section>
 
-      <section class="card">
-        ${tituloCard('Saldo financeiro', 'Quanto você tinha no dia 1º e quanto o dinheiro guardado cresceu.', 'cofre')}
-        <dl class="lista">
-          <div><dt>Saldo inicial (1º de ${MESES_CURTO[mes - 1].toLowerCase()})</dt><dd>${fmtBRL(l.saldoIni)}</dd></div>
-          <div><dt>Saldo final (1º de ${MESES_CURTO[prox.mes - 1].toLowerCase()})</dt><dd>${fmtBRL(l.saldoFin)}</dd></div>
-          <div class="destaque"><dt>Resultado do saldo</dt><dd class="${cls(l.resultado)}">${fmtBRL(l.resultado)}</dd></div>
-        </dl>
-        ${l.saldoFin === null ? `<p class="hint">O saldo final aparece quando você lançar o saldo de 1º de ${MESES[prox.mes - 1].toLowerCase()}.</p>` : ''}
-      </section>
-
-      ${creditos.length ? `
-      <section class="card">
-        ${tituloCard('Cartões de crédito', 'Fatura de cada cartão neste mês.', 'cartoes')}
-        ${creditos.map(linhaCat).join('')}
-        <div class="linha-total"><span>Total no crédito</span><strong>${fmtBRL(l.credito)}</strong></div>
-      </section>` : ''}
-
-      ${debitos.length ? `
-      <section class="card">
-        ${tituloCard('Débito e contas', 'O que saiu direto da conta: Pix, boleto, débito.')}
-        ${debitos.map(linhaCat).join('')}
-        <div class="linha-total"><span>Total no débito</span><strong>${fmtBRL(l.debito)}</strong></div>
-      </section>` : ''}
-
-      <section class="card">
-        ${tituloCard('Investimento', 'Quanto foi guardado e quanto rendeu.', 'cofrinho')}
-        <dl class="lista">
-          <div><dt>Investido no mês</dt><dd>${fmtBRL(l.investimento)}</dd></div>
-          <div><dt>Meta (${fmtPct(p.pct_investir)} da receita)</dt><dd>${fmtBRL(metaInvest)}</dd></div>
-        </dl>
-        <div class="progresso" role="progressbar" aria-valuenow="${Math.round(pctMeta)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pctMeta}%"></span></div>
-        <dl class="lista">
-          <div><dt>Rendimento / outras entradas</dt><dd>${fmtBRL(l.rendimento)}</dd></div>
-          <div><dt>Total investido em ${ano}</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
-        </dl>
-      </section>
-
-      <section class="card">
-        ${tituloCard(`Comparado à média de ${ano}`, 'Este mês ficou acima ou abaixo do normal?', 'grafico')}
-        <dl class="lista">
-          <div><dt>Receita</dt><dd>${fmtBRL(l.receita)} ${delta(l.receita, st.mediaReceita, 'vs média')}</dd></div>
-          <div><dt>Despesas</dt><dd>${fmtBRL(l.totalDesp)} ${delta(l.totalDesp, st.mediaDespesas, 'vs média', true)}</dd></div>
-          <div><dt>Máximo para gastar (${fmtPct(p.pct_max_gasto)})</dt><dd>${fmtBRL(receita * p.pct_max_gasto)}</dd></div>
-        </dl>
-        ${l.totalDesp !== null && receita > 0 && l.totalDesp > receita * p.pct_max_gasto
-          ? `<p class="hint neg">Despesas acima do máximo de ${fmtPct(p.pct_max_gasto)} da receita.</p>`
-          : receita > 0 ? `<p class="hint pos">Despesas dentro do máximo de ${fmtPct(p.pct_max_gasto)} da receita.</p>` : ''}
-      </section>
-
-      <section class="card">
-        ${tituloCard('Para onde foi o dinheiro', 'Gastos do mês em cada cartão e conta.')}
-        ${gastos.length ? `<div class="graf-rosca">
-          <div class="rosca"><canvas id="g-mes-rosca"></canvas><div class="rosca-centro"><span>Gastos</span><strong>${grande(l.totalDesp ?? 0)}</strong></div></div>
-          <ul class="leg-rosca">${[...gastos].sort((a, b) => b.valor - a.valor).map((x) => `<li><i style="background:${x.cor}"></i><span>${esc(x.nome)}</span>
-            <b>${fmtBRL(x.valor)}</b><small>${l.totalDesp ? Math.round((x.valor / l.totalDesp) * 100) : 0}%</small></li>`).join('')}</ul>
-        </div>` : '<p class="sub">Nenhum gasto lançado neste mês.</p>'}
-      </section>
-
-      <section class="card">
-        ${tituloCard(`${ano} até agora`, `${st.mesesComDados} ${st.mesesComDados === 1 ? 'mês lançado' : 'meses lançados'} no ano.`, 'calendario')}
-        <dl class="lista">
-          <div><dt>Receita no ano</dt><dd class="pos">${fmtBRL(st.receitaTotal)}</dd></div>
-          <div><dt>Despesas no ano</dt><dd>${fmtBRL(st.gastoTotal)}</dd></div>
-          <div class="destaque"><dt>Sobra acumulada</dt><dd class="${cls(st.saldoTotal)}">${fmtBRL(st.saldoTotal)}</dd></div>
-          <div><dt>Investido no ano</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
-          <div><dt>Meses no vermelho</dt><dd class="${st.mesesNegativos ? 'neg' : 'pos'}">${st.mesesNegativos}</dd></div>
-        </dl>
-        ${st.reservaEsperada > 0 && st.ultimoSaldo !== null ? `
-          <p class="sub">Reserva de emergência: ${fmtBRL(st.ultimoSaldo)} de ${fmtBRL(st.reservaEsperada)} (${p.meses_reserva}× a receita média)</p>
-          <div class="progresso" role="progressbar" aria-valuenow="${Math.round(Math.min(100, (st.ultimoSaldo / st.reservaEsperada) * 100))}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.max(0, Math.min(100, (st.ultimoSaldo / st.reservaEsperada) * 100))}%"></span></div>` : ''}
-      </section>
-
-      ${(() => {
-        // Gastos por categoria de gasto + pessoal × empresa (vem dos lançamentos) — só no modo Controle
-        if (!ehControle()) return '';
-        const gastos = S.data.lancamentos.filter((x) => x.destino === 'despesa' && String(x.data).startsWith(`${ano}-${pad2(mes)}`));
-        if (!gastos.length) return '';
-        const tot = gastos.reduce((s, x) => s + x.valor, 0);
-        const emp = gastos.filter((x) => x.escopo === 'empresa').reduce((s, x) => s + x.valor, 0);
-        const porClasse = new Map();
-        for (const x of gastos) { const k = raizClasse(classePorId(x.classe_id))?.id || ''; porClasse.set(k, (porClasse.get(k) || 0) + x.valor); }
-        const top = [...porClasse.entries()].filter(([id]) => id).sort((a, b) => b[1] - a[1]).slice(0, 6);
-        const pend = semClasse(gastos).length;
-        const pctEmp = tot ? (emp / tot) * 100 : 0;
-        return `<section class="card">
-          ${tituloCard('Gastos por categoria', 'Com o que o dinheiro foi gasto.')}
-          <div class="divisao" title="Pessoal × empresa">
-            <div class="divisao-barra"><span style="width:${100 - pctEmp}%"></span><span class="emp" style="width:${pctEmp}%"></span></div>
-            <div class="divisao-leg"><span>Pessoal <b>${fmtBRL(tot - emp)}</b></span><span>Empresa <b>${fmtBRL(emp)}</b></span></div>
+        <section class="visao-geral">
+          <h2 class="secao">Visão geral</h2>
+          <div class="vg-grade">
+            <a class="card vg" href="#/ano/${ano}" title="Ver o ano"><span class="vg-icone verde">${ILUSTRA.entrou}</span><div><strong class="pos">${fmtBRL(l.receita)}</strong><span>Total recebido</span>${chipVariacao(l.receita, ant.receita)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/cartoes/${ano}/${mes}" title="Ver os cartões"><span class="vg-icone vermelho">${ILUSTRA.saiu}</span><div><strong class="neg">${fmtBRL(l.totalDesp)}</strong><span>Total gasto</span>${chipVariacao(l.totalDesp, ant.totalDesp, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ILUSTRA.balanco}</span><div><strong class="${cls(sobra)}">${fmtBRL(sobra)}</strong><span>Balanço (sobra)</span>${chipVariacao(sobra, ant.saldoMes)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/ano/${ano}" title="Ver o ano"><span class="vg-icone azul">${ILUSTRA.cofrinho}</span><div><strong>${fmtBRL(l.investimento)}</strong><span>Investido no mês</span>${chipVariacao(l.investimento, ant.investimento)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
           </div>
-          ${top.map(([id, v]) => { const c = classePorId(id); return `<div class="linha-cat"><span class="dot" style="background:${c?.cor}"></span>
-            <div class="nome">${esc(c?.nome || '')}</div><div class="val"><strong>${fmtBRL(v)}</strong><span class="delta">${Math.round((v / tot) * 100)}%</span></div></div>`; }).join('')}
-          ${pend ? `<p class="hint aviso-txt">${pend} ${pend === 1 ? 'gasto' : 'gastos'} sem categoria. <a href="#/classificar/${ano}/${mes}">Classificar agora →</a></p>` : ''}
-          ${(() => { const n = conferir(`${ano}-${pad2(mes)}`).length; return n ? `<p class="hint aviso-txt">${n} ${n === 1 ? 'item' : 'itens'} para conferir (transferências, fatura, repetidos). <a href="#/classificar/${ano}/${mes}">Conferir →</a></p>` : ''; })()}
-          <div class="linha-total"><a href="#/graficos/${ano}/${mes}">Ver todas as categorias →</a></div>
-        </section>`;
-      })()}
+        </section>
 
-      ${(() => {
-        if (!ehControle()) return '';
-        const doMes = S.data.lancamentos.filter((x) => String(x.data).startsWith(`${ano}-${pad2(mes)}`))
-          .sort((a, b) => b.data.localeCompare(a.data)).slice(0, 6);
-        if (!doMes.length) return '';
-        const catPorId = new Map(S.data.categorias.map((x) => [x.id, x]));
-        return `<section class="card">
-          ${tituloCard('Últimos lançamentos')}
-          ${doMes.map((x) => {
-            const entrada = x.destino === 'receita' || x.destino === 'rendimento';
-            return `<div class="linha-cat"><span class="dot" style="background:${catPorId.get(x.categoria_id) ? corCat(catPorId.get(x.categoria_id)) : 'var(--pos)'}"></span>
-              <div class="nome">${esc(x.descricao)}<small>${fmtDia(x.data)} · ${esc(catPorId.get(x.categoria_id)?.nome || DESTINOS[x.destino])}${x.escopo === 'empresa' ? ' · Empresa' : ''}</small></div>
-              <div class="val"><strong class="${entrada ? 'pos' : ''}">${entrada ? '+' : '−'} ${fmtBRL(x.valor)}</strong></div></div>`;
-          }).join('')}
-          <div class="linha-total"><a href="#/lancamentos/${ano}/${mes}">Ver todos os lançamentos →</a></div>
-        </section>`;
-      })()}
+        ${creditos.length ? `<section class="card">
+          <div class="mf-cab"><h2>Cartões de crédito</h2><a class="mf-cab-ic" href="#/cartoes/${ano}/${mes}" title="Abrir Cartões" aria-label="Abrir Cartões">${ICON.abrir}</a></div>
+          <div class="mf-lista">${creditos.map(itemCat).join('')}
+            <div class="mf-total"><span><b>Total no crédito</b><small>${MESES[mes - 1]}</small></span><span class="mf-item-val"><b>${fmtBRL(l.credito)}</b>${chipVariacao(l.credito, ant.credito, true)}</span></div></div>
+        </section>` : ''}
 
-      <section class="card grafico largo">
-        ${tituloCard('Últimos 6 meses', 'Receita, despesas e sobra de cada mês.')}
-        <div class="canvas-box"><canvas id="g-mes"></canvas></div>
-      </section>
+        ${debitos.length ? `<section class="card">
+          <div class="mf-cab"><h2>Débito e contas</h2></div>
+          <div class="mf-lista">${debitos.map(itemCat).join('')}
+            <div class="mf-total"><span><b>Total no débito</b><small>Pix, boleto, débito</small></span><span class="mf-item-val"><b>${fmtBRL(l.debito)}</b>${chipVariacao(l.debito, ant.debito, true)}</span></div></div>
+        </section>` : ''}
 
-      ${l.rec?.observacao ? `<section class="card largo"><h2>Observação</h2><p>${esc(l.rec.observacao)}</p></section>` : ''}
+        <div class="graf-duplo">
+          <section class="card">
+            <div class="mf-cab"><h2>Investimento</h2></div>
+            <dl class="lista">
+              <div><dt>Investido no mês</dt><dd>${fmtBRL(l.investimento)}</dd></div>
+              <div><dt>Meta (${fmtPct(p.pct_investir)} da receita)</dt><dd>${fmtBRL(metaInvest)}</dd></div>
+            </dl>
+            <div class="mf-uso"><span style="width:${pctMeta}%"></span></div>
+            <dl class="lista">
+              <div><dt>Rendimento / outras entradas</dt><dd>${fmtBRL(l.rendimento)}</dd></div>
+              <div><dt>Total investido em ${ano}</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
+            </dl>
+          </section>
+          <section class="card">
+            <div class="mf-cab"><h2>Comparado à média de ${ano}</h2></div>
+            <dl class="lista">
+              <div><dt>Receita</dt><dd>${fmtBRL(l.receita)} ${delta(l.receita, st.mediaReceita, 'vs média')}</dd></div>
+              <div><dt>Despesas</dt><dd>${fmtBRL(l.totalDesp)} ${delta(l.totalDesp, st.mediaDespesas, 'vs média', true)}</dd></div>
+              <div><dt>Máximo para gastar (${fmtPct(p.pct_max_gasto)})</dt><dd>${fmtBRL(receita * p.pct_max_gasto)}</dd></div>
+            </dl>
+            ${l.totalDesp !== null && receita > 0 && l.totalDesp > receita * p.pct_max_gasto
+              ? `<p class="hint neg">Despesas acima do máximo de ${fmtPct(p.pct_max_gasto)} da receita.</p>`
+              : receita > 0 ? `<p class="hint pos">Despesas dentro do máximo de ${fmtPct(p.pct_max_gasto)} da receita.</p>` : ''}
+          </section>
+        </div>
+        ${l.rec?.observacao ? `<section class="card"><div class="mf-cab"><h2>Observação</h2></div><p>${esc(l.rec.observacao)}</p></section>` : ''}
+      </div>
+
+      <aside class="mf-lateral">
+        <section class="card mf-rosca-card">
+          <div class="mf-cab"><h2>Para onde foi o dinheiro</h2><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a></div>
+          ${gastos.length ? `<div class="rosca mf-rosca"><canvas id="g-mes-rosca"></canvas><div class="rosca-centro"><strong>${fmtBRL(l.totalDesp ?? 0)}</strong><span>Total</span></div></div>
+            <div class="mf-lado-lista">${[...gastos].sort((a, b) => b.valor - a.valor).map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${esc(x.nome)}</span><b>${fmtBRL(x.valor)}</b><small>${l.totalDesp ? Math.round((x.valor / l.totalDesp) * 100) : 0}%</small></div>`).join('')}</div>`
+            : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhum gasto lançado neste mês.</span></div>`}
+        </section>
+        <section class="card">
+          <div class="mf-cab"><h2>Divisão da receita</h2></div>
+          <div class="barra-empilhada" role="img" aria-label="Divisão da receita">
+            ${partes.map((x) => `<span style="width:${(x.valor / base) * 100}%;background:${x.cor}" title="${esc(x.nome)}: ${fmtBRL(x.valor)}"></span>`).join('')}
+          </div>
+          <p class="sub">${receita > 0
+            ? sobra >= 0 ? `${Math.round((sobra / receita) * 100)}% da receita ficou com você.`
+              : `Gastou ${fmtBRL(-sobra)} além da receita.`
+            : 'Sem receita lançada.'}</p>
+        </section>
+        <section class="card">
+          <div class="mf-cab"><h2>${ano} até agora</h2><a class="mf-cab-ic" href="#/ano/${ano}" title="Abrir o ano" aria-label="Abrir o ano">${ICON.abrir}</a></div>
+          <dl class="lista">
+            <div><dt>Receita no ano</dt><dd class="pos">${fmtBRL(st.receitaTotal)}</dd></div>
+            <div><dt>Despesas no ano</dt><dd>${fmtBRL(st.gastoTotal)}</dd></div>
+            <div class="destaque"><dt>Sobra acumulada</dt><dd class="${cls(st.saldoTotal)}">${fmtBRL(st.saldoTotal)}</dd></div>
+            <div><dt>Investido no ano</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
+            <div><dt>Meses no vermelho</dt><dd class="${st.mesesNegativos ? 'neg' : 'pos'}">${st.mesesNegativos}</dd></div>
+          </dl>
+          ${st.reservaEsperada > 0 && st.ultimoSaldo !== null ? `
+            <p class="sub">Reserva de emergência: ${fmtBRL(st.ultimoSaldo)} de ${fmtBRL(st.reservaEsperada)} (${p.meses_reserva}× a receita média)</p>
+            <div class="mf-uso"><span style="width:${Math.max(0, Math.min(100, (st.ultimoSaldo / st.reservaEsperada) * 100))}%"></span></div>` : ''}
+        </section>
+      </aside>
     </div>`;
+  main.querySelectorAll('[data-sel-cartao]').forEach((a) => a.addEventListener('click', () => { S.cartaoSel = a.dataset.selCartao; }));
 
   main.querySelectorAll('[data-a="editar"]').forEach((b) => b.addEventListener('click', () => abrirEditor(ano, mes)));
   const ult6 = [];
@@ -2847,6 +2807,160 @@ function renderCartoes(main, ano, mes) {
   }
 }
 
+/* ========================================================== categorias
+   Como no Minhas Finanças: abas Despesas / Receitas / Contas; à esquerda as categorias
+   com o total do mês, à direita as subcategorias da escolhida; "Detalhes da categoria" em janela. */
+const ABAS_CAT = { despesas: 'Despesas', receitas: 'Receitas', contas: 'Contas' };
+function renderCategorias(main, ano, mes, aba = 'despesas') {
+  if (!ABAS_CAT[aba]) aba = 'despesas';
+  const pre = `${ano}-${pad2(mes)}`;
+  const tipo = aba === 'receitas' ? 'receita' : 'despesa';
+  const doTipo = (l) => (tipo === 'receita' ? l.destino === 'receita' || l.destino === 'rendimento' : l.destino === 'despesa');
+  const doMes = S.data.lancamentos.filter((l) => String(l.data).startsWith(pre) && doTipo(l));
+  const totalDe = (c, ls = doMes) => ls.filter((l) => l.classe_id === c.id || classePorId(l.classe_id)?.pai_id === c.id).reduce((s, l) => s + l.valor, 0);
+  const raizes = classes().filter((c) => tipoDaClasse(c) === tipo && !c.pai_id && c.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome));
+  const sel = raizes.find((c) => c.id === S.catSel) || raizes[0];
+  const subs = sel ? classes().filter((c) => c.pai_id === sel.id && c.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome)) : [];
+  const total = doMes.reduce((s, l) => s + l.valor, 0);
+  const acoes = (c) => `<span class="mf-acoes">
+      <button type="button" class="mf-ic" data-ver="${c.id}" title="Ver as transações" aria-label="Ver as transações de ${esc(c.nome)}">${ICON.lista}</button>
+      <button type="button" class="mf-ic" data-det="${c.id}" title="Detalhes da categoria" aria-label="Detalhes de ${esc(c.nome)}">${ICON.grafico}</button>
+      <a class="mf-ic" href="#/ajustes#classes" title="Editar em Ajustes" aria-label="Editar ${esc(c.nome)}">${ICON.pontos}</a></span>`;
+
+  let corpo;
+  if (aba === 'contas') {
+    const contas = contasBancarias();
+    const grupos = Object.entries(SUBTIPOS).map(([k, nome]) => ({ k, nome, contas: contas.filter((c) => (c.subtipo || 'corrente') === k) })).filter((g) => g.contas.length);
+    const saldo = (c) => saldoConta(c, isoFim(ano, mes));
+    corpo = `<section class="card mf-tabela-card">
+      <div class="tabela-wrap"><table class="tabela mf-tabela">
+        <thead><tr><th>Nome</th><th class="num">Contas</th><th class="num">Saldo</th></tr></thead>
+        <tbody>${grupos.map((g) => `<tr><td><span class="conta-nome"><span class="ic-cat" style="--cor:#60a5fa">${ICON.banco}</span><span>${esc(g.nome)}<small>${g.contas.map((c) => esc(c.nome)).join(', ')}</small></span></span></td>
+          <td class="num">${g.contas.length}</td><td class="num"><b>${fmtBRL(g.contas.reduce((s, c) => s + saldo(c), 0))}</b></td></tr>`).join('')}</tbody>
+      </table></div>
+      ${!grupos.length ? `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma conta cadastrada.</span></div>` : ''}
+    </section>
+    <div class="mf-rodape"><span>Tipos de conta (${grupos.length})</span><span class="total">Total: <b>${fmtBRL(contas.reduce((s, c) => s + saldo(c), 0))}</b></span></div>`;
+  } else {
+    corpo = `<div class="mf-cat-grid">
+      <section class="card mf-tabela-card">
+        <div class="tabela-wrap"><table class="tabela mf-tabela">
+          <thead><tr><th>Nome</th><th class="num">Total</th><th class="acoes-col">Ações</th></tr></thead>
+          <tbody>${raizes.map((c) => `<tr class="clicavel ${c.id === sel?.id ? 'selecionada' : ''}" data-sel="${c.id}" tabindex="0">
+            <td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}</span></span></td>
+            <td class="num">${fmtBRL(totalDe(c))}</td><td class="acoes-col">${acoes(c)}</td></tr>`).join('')}</tbody>
+        </table></div>
+        ${!raizes.length ? `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma categoria de ${tipo === 'receita' ? 'receita' : 'gasto'}.</span><a class="btn primario" href="#/ajustes#classes">Criar categorias</a></div>` : ''}
+        <div class="mf-tab-pe"><span>Categorias (${raizes.length})</span><span>Total: <b>${fmtBRL(total)}</b></span></div>
+      </section>
+      <section class="card mf-tabela-card">
+        <div class="mf-cab"><h2>${sel ? `Subcategorias de ${esc(sel.nome)}` : 'Subcategorias'}</h2>
+          ${sel ? `<button type="button" class="btn mf-btn-sub" data-a="nova-sub">${ICON.mais}<span>Nova subcategoria</span></button>` : ''}</div>
+        ${subs.length ? `<div class="tabela-wrap"><table class="tabela mf-tabela">
+          <thead><tr><th>Nome</th><th class="num">Total</th><th class="acoes-col">Ações</th></tr></thead>
+          <tbody>${subs.map((c) => `<tr><td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}</span></span></td>
+            <td class="num">${fmtBRL(doMes.filter((l) => l.classe_id === c.id).reduce((s, l) => s + l.valor, 0))}</td><td class="acoes-col">${acoes(c)}</td></tr>`).join('')}</tbody>
+        </table></div>` : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${sel ? 'Esta categoria não tem subcategorias.' : 'Escolha uma categoria.'}</span></div>`}
+        <div class="mf-tab-pe"><span>Subcategorias (${subs.length})</span><span>Total: <b>${fmtBRL(sel ? subs.reduce((s, c) => s + doMes.filter((l) => l.classe_id === c.id).reduce((x, l) => x + l.valor, 0), 0) : 0)}</b></span></div>
+      </section>
+    </div>`;
+  }
+
+  main.innerHTML = `
+    ${cabecalhoMes(ano, mes, '#/categorias', '<a class="btn primario" href="#/ajustes#classes">' + ICON.mais + '<span>Nova categoria</span></a>', `/${aba}`)}
+    <nav class="mf-abas" role="tablist">${Object.entries(ABAS_CAT).map(([k, n]) => `<a role="tab" href="#/categorias/${ano}/${mes}/${k}" class="${aba === k ? 'ativo' : ''} ${k === 'contas' ? 'outros' : k}" aria-selected="${aba === k}">${n}</a>`).join('')}</nav>
+    ${corpo}`;
+
+  main.querySelectorAll('tr[data-sel]').forEach((tr) => {
+    const escolher = () => { S.catSel = tr.dataset.sel; render(); };
+    tr.addEventListener('click', (e) => { if (!e.target.closest('button, a')) escolher(); });
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tr) escolher(); });
+  });
+  main.querySelectorAll('[data-ver]').forEach((b) => b.addEventListener('click', () => {
+    S.filtroTrans = { ...(S.filtroTrans || { busca: '', conta: '', escopo: 'todos' }), classe: b.dataset.ver };
+    location.hash = `#/lancamentos/${ano}/${mes}/${tipo === 'receita' ? 'receitas' : 'despesas'}`;
+  }));
+  main.querySelectorAll('[data-det]').forEach((b) => b.addEventListener('click', () => abrirDetalhesCategoria(classePorId(b.dataset.det), ano, mes)));
+  main.querySelector('[data-a="nova-sub"]')?.addEventListener('click', async () => {
+    const nome = prompt(`Nome da nova subcategoria de "${sel.nome}":`);
+    if (!nome || !nome.trim()) return;
+    try {
+      const nova = await S.store.saveClasse({ perfil_id: S.perfilId, nome: nome.trim(), cor: sel.cor, ordem: 0, ativo: true, tipo, pai_id: sel.id, escopo_padrao: sel.escopo_padrao || null });
+      S.data.classes.push(nova);
+      toast('Subcategoria criada.');
+      render();
+    } catch (e) { toast(e.message, 'erro'); }
+  });
+}
+
+/** Janela "Detalhes da categoria": números do mês, do ano e a evolução dos últimos 6 meses. */
+function abrirDetalhesCategoria(c, ano, mes) {
+  if (!c) return;
+  const tipo = tipoDaClasse(c);
+  const daCat = (l) => (tipo === 'receita' ? l.destino === 'receita' || l.destino === 'rendimento' : l.destino === 'despesa')
+    && (l.classe_id === c.id || classePorId(l.classe_id)?.pai_id === c.id);
+  const dlg = document.createElement('dialog');
+  dlg.className = 'editor mf-det';
+  const desenhar = () => {
+    const pre = `${ano}-${pad2(mes)}`;
+    const hoje = isoHoje();
+    const doMes = S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(pre));
+    const realizado = doMes.filter((l) => l.data <= hoje).reduce((s, l) => s + l.valor, 0);
+    const pendente = doMes.filter((l) => l.data > hoje).reduce((s, l) => s + l.valor, 0);
+    const noAno = S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(`${ano}-`) && l.data <= hoje).reduce((s, l) => s + l.valor, 0);
+    const diasMes = new Date(ano, mes, 0).getDate();
+    const ehAtual = hoje.startsWith(pre);
+    const diasCorridos = ehAtual ? Number(hoje.slice(8, 10)) : hoje > pre ? diasMes : 0;
+    const mediaDia = diasCorridos ? realizado / diasCorridos : 0;
+    const projecao = ehAtual ? mediaDia * diasMes : realizado;
+    const maior = [...doMes].sort((a, b) => b.valor - a.valor)[0];
+    const seis = Array.from({ length: 6 }, (_, i) => { const d = new Date(ano, mes - 6 + i, 1); const p = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; return S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(p)).reduce((s, l) => s + l.valor, 0); });
+    const total6 = seis.reduce((s, v) => s + v, 0);
+    const item = (ic, titulo, valor, texto) => `<div class="mf-det-item"><span class="mf-det-ic">${ic}</span><div><small>${titulo}</small><b>${valor}</b><p>${texto}</p></div></div>`;
+    dlg.innerHTML = `<form method="dialog">
+      <header class="mf-det-cab"><button type="button" class="mf-ic" data-a="fechar" aria-label="Fechar">${ICON.fechar}</button><h2>Detalhes da categoria</h2><span></span></header>
+      <div class="corpo">
+        <div class="mf-det-mes"><button type="button" class="mf-ic" data-mes="-1" aria-label="Mês anterior">‹</button><b>${MESES[mes - 1]} ${ano}</b><button type="button" class="mf-ic" data-mes="1" aria-label="Próximo mês">›</button></div>
+        <div class="mf-det-nome">${iconeCat(c)}<b>${esc(nomeClasse(c))}</b></div>
+        <div class="mf-det-grade">
+          ${item(ICON.check, 'Total realizado no mês', fmtBRL(realizado), 'Valor já efetivado nesta categoria no mês.')}
+          ${item(ICON.relogio, 'Valores pendentes no mês', fmtBRL(pendente), 'Lançamentos com data futura neste mês.')}
+          ${item(ICON.calendario, 'Total realizado no ano', fmtBRL(noAno), `De janeiro até hoje, em ${ano}.`)}
+          ${item(ICON.ano, 'Média diária realizada', fmtBRL(mediaDia), diasCorridos ? `Total dividido pelos ${diasCorridos} dias corridos do mês.` : 'O mês ainda não começou.')}
+          ${item(ICON.grafico, 'Projeção até o fim do mês', fmtBRL(projecao), ehAtual ? 'Pela média diária até hoje; pode mudar ao longo do mês.' : 'Mês já fechado: igual ao realizado.')}
+          ${item(ICON.lista, `Maior ${tipo === 'receita' ? 'receita' : 'despesa'} do mês`, maior ? fmtBRL(maior.valor) : '—', maior ? `${esc(maior.descricao)} · ${fmtDia(maior.data)}` : 'Nada lançado neste mês.')}
+        </div>
+        <div class="mf-det-evol"><b>Evolução dos valores realizados</b>
+          <div class="mf-det-evol-n"><div><small>Últimos 6 meses</small><strong>${fmtBRL(total6)}</strong></div><div><small>Média mensal</small><strong>${fmtBRL(total6 / 6)}</strong></div></div>
+          <div class="canvas-box pequeno"><canvas id="g-det-cat"></canvas></div>
+        </div>
+      </div>
+    </form>`;
+    dlg.querySelector('[data-a="fechar"]').addEventListener('click', () => { dlg.close(); dlg.remove(); });
+    dlg.querySelectorAll('[data-mes]').forEach((b) => b.addEventListener('click', () => {
+      const d = new Date(ano, mes - 1 + Number(b.dataset.mes), 1);
+      ano = d.getFullYear(); mes = d.getMonth() + 1;
+      grafico?.destroy();
+      desenhar();
+    }));
+    let grafico = null;
+    if (window.Chart) {
+      const rot = Array.from({ length: 6 }, (_, i) => { const d = new Date(ano, mes - 6 + i, 1); return `${MESES_CURTO[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`; });
+      grafico = new Chart(dlg.querySelector('#g-det-cat'), {
+        type: 'bar',
+        data: { labels: rot, datasets: [{ data: seis, backgroundColor: c.cor || '#60a5fa', borderRadius: 999, borderSkipped: false, maxBarThickness: 18 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => fmtBRL(x.parsed.y) } } },
+          scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted') } }, y: { grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--muted') } } } },
+      });
+    }
+    dlg.addEventListener('close', () => grafico?.destroy(), { once: true });
+  };
+  document.body.appendChild(dlg);
+  desenhar();
+  dlg.addEventListener('cancel', () => dlg.remove());
+  dlg.showModal();
+}
+
 /* =========================================================== gráficos */
 const PERIODOS_GRAF = { mes: 'Mês', '12m': '12 meses', ano: 'Ano' };
 const COR_PESSOAL = '#14b8a6', COR_EMPRESA = '#6366f1';
@@ -2963,7 +3077,228 @@ function bindPorCategoria(main) {
   }));
 }
 
-function renderGraficos(main, ano, mes) {
+/* Gráficos no estilo do Minhas Finanças (modo controle): abas Despesas, Receitas e Outros */
+const ABAS_GRAF = { despesas: 'Despesas', receitas: 'Receitas', outros: 'Outros' };
+function renderGraficosMF(main, ano, mes, aba = 'despesas') {
+  if (!ABAS_GRAF[aba]) aba = 'despesas';
+  S.grafTipo = aba === 'receitas' ? 'receita' : 'despesa'; // o detalhe por categoria segue a aba
+  const per = PERIODOS_GRAF[S.grafPer] ? S.grafPer : 'mes';
+  const periodo = mesesDoPeriodo(ano, mes, per);
+  const meses12 = mesesDoPeriodo(ano, mes, per === 'ano' ? 'ano' : '12m');
+  const chaves = new Set(periodo.map((p) => `${p.ano}-${pad2(p.mes)}`));
+  const lancPer = S.data.lancamentos.filter((l) => chaves.has(String(l.data).slice(0, 7)));
+  const nomePer = per === 'mes' ? MESES[mes - 1].toLowerCase() : per === 'ano' ? String(ano) : 'últimos 12 meses';
+  const ehRec = (l) => l.destino === 'receita' || l.destino === 'rendimento';
+  const desp = lancPer.filter((l) => l.destino === 'despesa');
+  const rec = lancPer.filter(ehRec);
+  const soma = (ls) => ls.reduce((s, l) => s + l.valor, 0);
+  const cab = (titulo, sub = '') => `<div class="mf-cab"><div><h2>${titulo}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`;
+  const vazio = (txt) => `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${txt}</span></div>`;
+  const legIcones = (fatias) => `<ul class="mf-leg-cat">${fatias.slice(0, 8).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini')}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`;
+  const listaLado = (itens, total) => `<div class="mf-lado-lista">${itens.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}%</small></div>`).join('')}</div>`;
+  const doisLados = (ls) => {
+    const cartao = soma(ls.filter((l) => contaPorId(l.categoria_id)?.tipo === 'credito'));
+    return [{ nome: 'Cartões', cor: '#60a5fa', v: cartao }, { nome: 'Conta / débito', cor: '#2dd4bf', v: soma(ls) - cartao }].filter((x) => x.v > 0);
+  };
+
+  // abas Despesas e Receitas
+  const blocosTipo = (ls, tipo) => {
+    const fat = fatiasPorCategoria(ls);
+    const total = soma(ls);
+    const rotulo = tipo === 'despesa' ? 'Despesas' : 'Receitas';
+    const top = fat.slice(0, 5);
+    const somaTop = top.reduce((s, f) => s + f.v, 0);
+    const recs = dadosRecorrencia(ls).filter((x) => x.v > 0);
+    const dc = doisLados(ls);
+    const nada = `Nenhuma ${tipo} no período.`;
+    const roscaCard = (id, titulo, sub, dados, extra) => `<section class="card">${cab(titulo, sub)}
+      ${dados.length ? `<div class="rosca mf-rosca"><canvas id="${id}"></canvas><div class="rosca-centro"><strong>${fmtBRL(total)}</strong><span>Total</span></div></div>${extra}` : vazio(nada)}</section>`;
+    return `<div class="graf-duplo">
+      <section class="card">${cab('Ranking categorias', `${rotulo} · ${esc(nomePer)}`)}
+        ${top.length ? `<div class="canvas-box" style="height:${Math.max(150, top.length * 42 + 30)}px"><canvas id="g-rank"></canvas></div>
+          <p class="hint">Essas categorias somam ${fmtBRL(somaTop)}: ${total ? Math.round((somaTop / total) * 100) : 0}% do total de ${fmtBRL(total)}.</p>` : vazio(nada)}
+      </section>
+      ${roscaCard('g-cat', `${rotulo} por categoria`, esc(nomePer), fat, legIcones(fat))}
+      ${roscaCard('g-recor', `${rotulo} por recorrência`, 'Fixas, parceladas e variáveis', recs, listaLado(recs, total))}
+      ${roscaCard('g-dc', `${rotulo} débito × crédito`, 'Direto da conta ou no cartão', dc, listaLado(dc, total))}
+      <section class="card">${cab(`Evolução das ${rotulo.toLowerCase()}`, 'Últimos 7 dias')}
+        <div class="canvas-box mf-evol-box"><canvas id="g-7d"></canvas></div>
+        <div class="mf-evol-leg"><span class="${tipo === 'despesa' ? 'neg' : 'pos'}">Diário</span><span class="azul">Acumulado no mês</span></div>
+      </section>
+      <section class="card">${cab('Últimos 12 meses', per === 'ano' ? `Cada mês de ${ano}` : '')}
+        <div class="canvas-box mf-evol-box"><canvas id="g-12m"></canvas></div>
+      </section>
+    </div>
+    <section class="card">${cab(`Detalhe das ${rotulo.toLowerCase()} por categoria`, 'Clique numa categoria para abrir as subcategorias e as transações.')}
+      ${blocoPorCategoria(lancPer, periodo, per)}</section>`;
+  };
+
+  // aba Outros: saúde financeira, fluxo de caixa, contas, pessoal × empresa
+  const contas = contasBancarias();
+  const p0 = periodo[0], pN = periodo[periodo.length - 1];
+  const antIni = anterior(p0.ano, p0.mes);
+  const sIni = contas.reduce((s, c) => s + saldoConta(c, isoFim(antIni.ano, antIni.mes)), 0);
+  const sFim = contas.reduce((s, c) => s + saldoConta(c, isoFim(pN.ano, pN.mes)), 0);
+  const totRec = soma(rec), totDesp = soma(desp);
+  const saude = aba === 'outros' ? saudeFinanceira(ano, mes) : null;
+  const blocosOutros = () => `<div class="graf-duplo">
+      <section class="card">${cab('Saúde financeira', 'Últimos 3 meses')}
+        <div class="mf-saude-topo"><div class="mf-nota ${saude.cls}"><strong>${saude.nota}</strong><small>de 100</small></div>
+          <div><span class="mf-tag ${saude.cls === 'boa' ? 'ok' : 'ruim'}">${saude.rotulo}</span><p class="sub">${saude.resumo}</p></div></div>
+        <div class="canvas-box" style="height:250px"><canvas id="g-saude"></canvas></div>
+        <div class="mf-destaque"><span class="mf-destaque-ic">${ICON.grafico}</span><div><small>Destaque</small><b>${saude.destaque.titulo}</b><p>${saude.destaque.texto}</p></div></div>
+      </section>
+      <section class="card">${cab('Fluxo de caixa', esc(nomePer))}
+        <div class="canvas-box" style="height:230px"><canvas id="g-fluxo"></canvas></div>
+        <dl class="mf-fluxo-tab">
+          <div><dt><i class="ponto azul"></i> Saldo inicial</dt><dd>${fmtBRL(sIni)}</dd></div>
+          <div><dt><i class="ponto pos"></i> Entradas</dt><dd>${fmtBRL(totRec)}</dd></div>
+          <div><dt><i class="ponto neg"></i> Saídas</dt><dd>${fmtBRL(totDesp)}</dd></div>
+          <div class="destaque"><dt>Saldo no fim</dt><dd>${fmtBRL(sFim)}</dd></div>
+        </dl>
+      </section>
+      <section class="card">${cab('Ranking das contas', 'Saldo de cada conta no fim do período')}
+        ${contas.length ? `<div class="canvas-box" style="height:${Math.max(150, contas.length * 46 + 30)}px"><canvas id="g-contas-rank"></canvas></div>` : vazio('Nenhuma conta cadastrada.')}
+      </section>
+      <section class="card">${cab('Pessoal e empresa', 'Despesas de cada mês, separadas pelo lado')}
+        <div class="canvas-box mf-evol-box"><canvas id="g-lado"></canvas></div></section>
+    </div>`;
+
+  main.innerHTML = `
+    ${cabecalhoMes(ano, mes, '#/graficos', `<div class="seg" role="group" aria-label="Período">${Object.entries(PERIODOS_GRAF).map(([k, t]) =>
+      `<button data-per="${k}" class="${per === k ? 'ativo' : ''}" aria-pressed="${per === k}">${t}</button>`).join('')}</div>`, `/${aba}`)}
+    <nav class="mf-abas" role="tablist">${Object.entries(ABAS_GRAF).map(([k, n]) => `<a role="tab" href="#/graficos/${ano}/${mes}/${k}" class="${aba === k ? 'ativo' : ''} ${k}" aria-selected="${aba === k}">${n}</a>`).join('')}</nav>
+    ${aba === 'outros' ? blocosOutros() : blocosTipo(aba === 'receitas' ? rec : desp, aba === 'receitas' ? 'receita' : 'despesa')}`;
+
+  main.querySelectorAll('[data-per]').forEach((b) => b.addEventListener('click', () => { S.grafPer = b.dataset.per; render(); }));
+  // as abas já escolhem despesas ou receitas: o seletor interno do detalhe fica sobrando
+  main.querySelectorAll('[data-graf-tipo]').forEach((b) => b.closest('.seg')?.remove());
+  if (aba !== 'outros') bindPorCategoria(main);
+  if (!window.Chart) return;
+
+  const muted = cssVar('--muted'), borda = cssVar('--border'), sup = cssVar('--surface');
+  const novo = (id, cfg) => { const el = main.querySelector('#' + id); if (el) S.charts.push(new Chart(el, cfg)); };
+  const curto = (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : v.toLocaleString('pt-BR'));
+  const eixoY = { grid: { color: borda }, border: { display: false }, ticks: { color: muted, callback: curto } };
+  const eixoX = { grid: { display: false }, ticks: { color: muted } };
+  const tip = { callbacks: { label: (c) => `${c.dataset.label ? c.dataset.label + ': ' : ''}${fmtBRL(c.parsed.y ?? c.parsed.x ?? c.parsed)}` } };
+  const rosca = (id, fatias) => novo(id, {
+    type: 'doughnut',
+    data: { labels: fatias.map((f) => f.nome), datasets: [{ data: fatias.map((f) => f.v), backgroundColor: fatias.map((f) => f.cor), borderWidth: 2, borderColor: sup, hoverOffset: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${fmtBRL(c.parsed)}` } } } },
+  });
+
+  if (aba !== 'outros') {
+    const tipo = aba === 'receitas' ? 'receita' : 'despesa';
+    const ls = tipo === 'receita' ? rec : desp;
+    const fat = fatiasPorCategoria(ls);
+    const top = fat.slice(0, 5);
+    const total = soma(ls);
+    novo('g-rank', {
+      type: 'bar',
+      data: { labels: top.map((f) => f.nome), datasets: [{ data: top.map((f) => f.v), backgroundColor: top.map((f) => f.cor), borderRadius: 999, borderSkipped: false, maxBarThickness: 26 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${fmtBRL(c.parsed.x)} (${total ? Math.round((c.parsed.x / total) * 100) : 0}%)` } } },
+        scales: { x: eixoY, y: { grid: { display: false }, ticks: { color: muted } } } },
+    });
+    rosca('g-cat', fat);
+    rosca('g-recor', dadosRecorrencia(ls).filter((x) => x.v > 0));
+    rosca('g-dc', doisLados(ls));
+    const hojeIso = isoHoje();
+    const ult = new Date(`${hojeIso.startsWith(`${ano}-${pad2(mes)}`) ? hojeIso : isoFim(ano, mes)}T12:00`);
+    const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(ult); d.setDate(d.getDate() - 6 + i); return isoDe(d); });
+    const doTipo = (l) => (tipo === 'receita' ? ehRec(l) : l.destino === 'despesa');
+    const noDia = (iso) => S.data.lancamentos.filter((l) => doTipo(l) && l.data === iso).reduce((s, l) => s + l.valor, 0);
+    const acum = (iso) => S.data.lancamentos.filter((l) => doTipo(l) && l.data.slice(0, 7) === iso.slice(0, 7) && l.data <= iso).reduce((s, l) => s + l.valor, 0);
+    const cor = tipo === 'receita' ? cssVar('--c-receita') : cssVar('--c-despesa');
+    novo('g-7d', {
+      data: { labels: dias.map(fmtDia), datasets: [
+        { type: 'bar', label: 'No dia', data: dias.map(noDia), backgroundColor: cor, borderRadius: 6, maxBarThickness: 22, yAxisID: 'y' },
+        { type: 'line', label: 'Acumulado', data: dias.map(acum), borderColor: '#60a5fa', backgroundColor: '#60a5fa', borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: tip },
+        scales: { x: eixoX, y: { ...eixoY, position: 'left' }, y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', callback: curto } } } },
+    });
+    novo('g-12m', {
+      type: 'bar',
+      data: { labels: meses12.map(rotuloMesCurto), datasets: [{ label: tipo === 'receita' ? 'Receitas' : 'Despesas', data: meses12.map((p) => { const t = totaisControle(p.ano, p.mes); return tipo === 'receita' ? t.receitas : t.despesas; }),
+        backgroundColor: meses12.map((p) => (p.ano === ano && p.mes === mes ? cor : cor + '99')), borderRadius: 999, borderSkipped: false, maxBarThickness: 16 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tip }, scales: { x: eixoX, y: eixoY } },
+    });
+  } else {
+    novo('g-saude', {
+      type: 'radar',
+      data: { labels: saude.dims.map((d) => d.nome), datasets: [{ label: 'Nota', data: saude.dims.map((d) => d.nota), borderColor: '#60a5fa', backgroundColor: 'rgba(96,165,250,.25)', pointBackgroundColor: '#60a5fa', borderWidth: 2 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${c.parsed.r} de 100` } } },
+        scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: borda }, angleLines: { color: borda }, pointLabels: { color: muted, font: { size: 12 } } } } },
+    });
+    novo('g-fluxo', {
+      type: 'bar',
+      data: { labels: ['Entradas', 'Saídas', 'Saldo no fim'], datasets: [
+        { label: 'Saldo inicial', data: [sIni, 0, 0], backgroundColor: '#2dd4bf77', borderRadius: 6, stack: 's' },
+        { label: 'Valor', data: [totRec, totDesp, sFim], backgroundColor: ['#34d399', '#f87171', '#60a5fa'], borderRadius: 6, stack: 's' },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tip }, scales: { x: { ...eixoX, stacked: true }, y: { ...eixoY, stacked: true } } },
+    });
+    const ranking = contas.map((c) => ({ c, v: saldoConta(c, isoFim(pN.ano, pN.mes)) })).sort((a, b) => b.v - a.v);
+    novo('g-contas-rank', {
+      type: 'bar',
+      data: { labels: ranking.map((x) => x.c.nome), datasets: [{ data: ranking.map((x) => x.v), backgroundColor: ranking.map((x) => corCat(x.c)), borderRadius: 999, borderSkipped: false, maxBarThickness: 26 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => fmtBRL(c.parsed.x) } } },
+        scales: { x: eixoY, y: { grid: { display: false }, ticks: { color: muted } } } },
+    });
+    const lado = (p, e) => S.data.lancamentos.filter((l) => l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`) && (e ? l.escopo === 'empresa' : l.escopo !== 'empresa')).reduce((s, l) => s + l.valor, 0);
+    novo('g-lado', {
+      type: 'bar',
+      data: { labels: meses12.map(rotuloMesCurto), datasets: [
+        { label: 'Pessoal', data: meses12.map((p) => lado(p, false)), backgroundColor: COR_PESSOAL, borderRadius: 4 },
+        { label: 'Empresa', data: meses12.map((p) => lado(p, true)), backgroundColor: COR_EMPRESA, borderRadius: 4 },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: muted, boxWidth: 10, usePointStyle: true } }, tooltip: tip }, scales: { x: { ...eixoX, stacked: true }, y: { ...eixoY, stacked: true } } },
+    });
+  }
+}
+
+/* Saúde financeira (ideia do Minhas Finanças, com regras simples):
+   Economia = quanto da receita sobrou; Planejamento = quanto dos gastos tem categoria;
+   Comprometimento = fixas + parcelas sobre a receita; Reserva = meses de gastos que o saldo cobre;
+   Crédito = uso do limite dos cartões. Base: os últimos 3 meses (incluindo o escolhido). */
+function saudeFinanceira(ano, mes) {
+  const meses = [0, 1, 2].map((i) => { const d = new Date(ano, mes - 1 - i, 1); return { ano: d.getFullYear(), mes: d.getMonth() + 1 }; });
+  const tot = meses.map((p) => totaisControle(p.ano, p.mes));
+  const rec = tot.reduce((s, t) => s + t.receitas, 0), desp = tot.reduce((s, t) => s + t.despesas, 0);
+  const lancs = tot.flatMap((t) => t.doMes).filter((l) => l.destino === 'despesa');
+  const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+  const sobra = rec ? (rec - desp) / rec : 0;
+  const comprom = rec ? lancs.filter((l) => ['fixa', 'parcelada'].includes(recorrenciaDe(l))).reduce((s, l) => s + l.valor, 0) / rec : 1;
+  const classif = lancs.length ? lancs.filter((l) => l.classe_id).length / lancs.length : 0;
+  const saldo = contasBancarias().reduce((s, c) => s + saldoConta(c, isoFim(ano, mes)), 0);
+  const mediaDesp = desp / 3 || 0;
+  const reservaMeses = mediaDesp ? saldo / mediaDesp : 0;
+  const limites = cartoesCredito().map((c) => limiteCartao(c)).filter(Boolean);
+  const usoCred = limites.length ? limites.reduce((s, x) => s + x.usado, 0) / limites.reduce((s, x) => s + x.limite, 0) : 0;
+  const dims = [
+    { nome: 'Economia', nota: clamp(sobra * 250), dica: `sobrou ${Math.round(sobra * 100)}% da receita` },
+    { nome: 'Planejamento', nota: clamp(classif * 100), dica: `${Math.round(classif * 100)}% dos gastos estão com categoria` },
+    { nome: 'Comprometimento', nota: clamp((1 - comprom / 0.6) * 100), dica: `gastos fixos e parcelas foram ${Math.round(comprom * 100)}% da receita` },
+    { nome: 'Reserva', nota: clamp((reservaMeses / 6) * 100), dica: `o saldo das contas cobre ${Math.max(0, reservaMeses).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses de gastos` },
+    { nome: 'Crédito', nota: clamp((1 - usoCred / 0.8) * 100), dica: limites.length ? `${Math.round(usoCred * 100)}% do limite dos cartões está em uso` : 'nenhum cartão tem limite informado' },
+  ];
+  const nota = clamp(dims.reduce((s, d) => s + d.nota, 0) / dims.length);
+  const pior = [...dims].sort((a, b) => a.nota - b.nota)[0];
+  const ruins = dims.filter((d) => d.nota < 50).length;
+  return {
+    dims, nota,
+    rotulo: nota >= 70 ? 'Boa' : nota >= 45 ? 'Precisa de atenção' : 'Precisa melhorar',
+    cls: nota >= 70 ? 'boa' : nota >= 45 ? 'media' : 'ruim',
+    resumo: ruins ? `${ruins} de ${dims.length} pontos precisam melhorar.` : 'Todos os pontos estão bem.',
+    destaque: { titulo: `${pior.nome}: ${pior.nota}/100`, texto: `Nos últimos 3 meses, ${pior.dica}.` },
+  };
+}
+
+function renderGraficos(main, ano, mes, aba) {
+  if (ehControle()) return renderGraficosMF(main, ano, mes, aba);
   const per = PERIODOS_GRAF[S.grafPer] ? S.grafPer : '12m';
   const controle = ehControle();
   const periodo = mesesDoPeriodo(ano, mes, per);
