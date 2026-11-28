@@ -369,3 +369,6 @@ grant execute on function public.fin_sou_admin(), public.fin_convites_listar(), 
 alter table public.fin_lancamentos add column if not exists portador text;
 alter table public.fin_lancamentos drop constraint if exists fin_lancamentos_portador_check;
 alter table public.fin_lancamentos add constraint fin_lancamentos_portador_check check (portador is null or char_length(portador) <= 40);
+
+-- Configurar resumo (2026-11-28): quadros escondidos e ordem da tela Resumo / Visão do mês
+alter table public.fin_preferencias add column if not exists resumo jsonb;

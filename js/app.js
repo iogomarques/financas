@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128195158';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128195158';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128195158';
-import { lerPlanilha } from './importer.js?v=20261128195158';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128195158';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128195158';
-import { ILUSTRA } from './ilustra.js?v=20261128195158';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128202336';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128202336';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128202336';
+import { lerPlanilha } from './importer.js?v=20261128202336';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128202336';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128202336';
+import { ILUSTRA } from './ilustra.js?v=20261128202336';
 
 const app = document.getElementById('app');
 const S = {
@@ -797,6 +797,8 @@ function bindShell(r) {
       render();
     } catch (e) { toast(e.message, 'erro'); }
   }));
+  // Botão + da barra do mês (como no Minhas Finanças): nova transação
+  app.querySelectorAll('[data-a="novo-rapido"]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
   // Importar extrato a partir da Visão do mês (modo controle)
   app.querySelectorAll('[data-a="importar-mes"]').forEach((b) => b.addEventListener('click', () => abrirImportacao({ ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
   // Seletor de mês (popover)
@@ -816,6 +818,7 @@ function bindShell(r) {
 // Clique fora fecha o seletor de mês (um único ouvinte para o site todo)
 document.addEventListener('click', () => {
   fecharMenusConta();
+  document.querySelectorAll('.mf-menu-pop').forEach((p) => { p.hidden = true; });
   const pop = document.querySelector('.seletor-mes .popover');
   if (pop && !pop.hidden) {
     pop.hidden = true;
@@ -1041,10 +1044,10 @@ function renderMes(main, ano, mes) {
         <section class="visao-geral">
           <h2 class="secao">Visão geral</h2>
           <div class="vg-grade">
-            <a class="card vg" href="#/ano/${ano}" title="Ver o ano"><span class="vg-icone verde">${ILUSTRA.entrou}</span><div><strong class="pos">${fmtBRL(l.receita)}</strong><span>Total recebido</span>${chipVariacao(l.receita, ant.receita)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/cartoes/${ano}/${mes}" title="Ver os cartões"><span class="vg-icone vermelho">${ILUSTRA.saiu}</span><div><strong class="neg">${fmtBRL(l.totalDesp)}</strong><span>Total gasto</span>${chipVariacao(l.totalDesp, ant.totalDesp, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ILUSTRA.balanco}</span><div><strong class="${cls(sobra)}">${fmtBRL(sobra)}</strong><span>Balanço (sobra)</span>${chipVariacao(sobra, ant.saldoMes)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/ano/${ano}" title="Ver o ano"><span class="vg-icone azul">${ILUSTRA.cofrinho}</span><div><strong>${fmtBRL(l.investimento)}</strong><span>Investido no mês</span>${chipVariacao(l.investimento, ant.investimento)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/ano/${ano}" title="Ver o ano"><span class="vg-icone verde">${ICON.receita}</span><div><strong class="pos">${fmtBRL(l.receita)}</strong><span>Total recebido</span>${chipVariacao(l.receita, ant.receita)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/cartoes/${ano}/${mes}" title="Ver os cartões"><span class="vg-icone vermelho">${ICON.despesa}</span><div><strong class="neg">${fmtBRL(l.totalDesp)}</strong><span>Total gasto</span>${chipVariacao(l.totalDesp, ant.totalDesp, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ICON.balanco}</span><div><strong class="${cls(sobra)}">${fmtBRL(sobra)}</strong><span>Balanço (sobra)</span>${chipVariacao(sobra, ant.saldoMes)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/ano/${ano}" title="Ver o ano"><span class="vg-icone azul">${ICON.investir}</span><div><strong>${fmtBRL(l.investimento)}</strong><span>Investido no mês</span>${chipVariacao(l.investimento, ant.investimento)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
           </div>
         </section>
 
@@ -1179,11 +1182,11 @@ function cabecalhoMes(ano, mes, base, acoes = '', sufixo = '') {
   return `
     <div class="barra-pagina">
       <div class="barra-esq">
-        <a class="btn icone discreto" href="${u(pa.ano, pa.mes)}" aria-label="Mês anterior">‹</a>
-        <a class="btn icone discreto" href="${u(px.ano, px.mes)}" aria-label="Próximo mês">›</a>
+        <div class="mes-pilula">
+        <a class="mp-seta" href="${u(pa.ano, pa.mes)}" aria-label="Mês anterior">${mi('chevron_left')}</a>
         <div class="seletor-mes">
           <button type="button" class="titulo-mes" aria-haspopup="true" aria-expanded="false">
-            ${MESES[mes - 1]} <span>${ano}</span> <i aria-hidden="true">▾</i></button>
+            ${MESES[mes - 1]} <span>${ano}</span></button>
           <div class="popover" hidden>
             <div class="pop-ano">
               <a class="btn icone discreto" href="${u(ano - 1, mes)}" aria-label="Ano anterior">‹</a>
@@ -1200,6 +1203,9 @@ function cabecalhoMes(ano, mes, base, acoes = '', sufixo = '') {
             ${ehHoje ? '' : `<a class="pop-hoje" href="${u(hoje.getFullYear(), hoje.getMonth() + 1)}">Ir para o mês atual</a>`}
           </div>
         </div>
+        <a class="mp-seta" href="${u(px.ano, px.mes)}" aria-label="Próximo mês">${mi('chevron_right')}</a>
+        </div>
+        ${ehControle() ? `<button type="button" class="btn-redondo" data-a="novo-rapido" title="Nova transação" aria-label="Nova transação">${mi('add')}</button>` : ''}
       </div>
       <div class="barra-dir">${acoes}</div>
     </div>`;
@@ -1268,7 +1274,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
     const efetivada = l.data <= isoHoje();
     return `<tr class="clicavel" data-id="${l.id}" tabindex="0">
       <td class="t-sit"><span class="sit ${efetivada ? 'ok' : 'pend'}" title="${efetivada ? 'Efetivada' : 'Pendente (data futura)'}">${efetivada ? ICON.check : ICON.relogio}</span></td>
-      <td class="t-desc"><div class="t-desc-in">${l.destino === 'transferencia' ? '<span class="ic-cat transf" aria-hidden="true">⇄</span>' : iconeCat(classePorId(l.classe_id))}<div><b>${esc(l.descricao)}</b>${l.parcelas ? ` <span class="tag parcela">${textoParcela(l)}</span>` : ''}${l.portador ? ` <span class="tag">${esc(l.portador)}</span>` : ''}<small class="t-meta">${fmtDia(l.data)} · ${esc(c?.banco || c?.nome || l.conta || '')}</small></div></div></td>
+      <td class="t-desc"><div class="t-desc-in">${l.destino === 'transferencia' ? `<span class="ic-cat transf" aria-hidden="true">${mi('swap_horiz')}</span>` : iconeCat(classePorId(l.classe_id))}<div><b>${esc(l.descricao)}</b>${l.parcelas ? ` <span class="tag parcela">${textoParcela(l)}</span>` : ''}${l.portador ? ` <span class="tag">${esc(l.portador)}</span>` : ''}<small class="t-meta">${fmtDia(l.data)} · ${esc(c?.banco || c?.nome || l.conta || '')}</small></div></div></td>
       <td class="t-cat">${chipClasse(l)} ${chipLado(l)}</td>
       <td class="t-conta">${celConta(c)}</td>
       <td class="t-data">${fmtData(l.data)}</td>
@@ -1356,7 +1362,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
                 const t = l.destino === 'transferencia';
                 const c = contaPorId(l.categoria_id);
                 return `<button class="mf-ult" data-id="${l.id}">
-                  ${t ? '<span class="ic-cat transf" aria-hidden="true">⇄</span>' : iconeCat(classePorId(l.classe_id))}
+                  ${t ? `<span class="ic-cat transf" aria-hidden="true">${mi('swap_horiz')}</span>` : iconeCat(classePorId(l.classe_id))}
                   <span class="mf-ult-txt"><b title="${esc(l.descricao)}">${esc(l.descricao)}</b><small>${esc(c?.banco || c?.nome || l.conta || '')}</small></span>
                   <span class="mf-ult-lado"><b class="${t ? '' : entrada ? 'pos' : 'neg'}">${entrada ? '' : '-'}${fmtNum(l.valor)}</b></span>
                 </button>`;
@@ -2148,7 +2154,7 @@ function blocoAvisos(avisos) {
     ${tituloCard('O que mudou neste mês', 'Os números do mês, explicados. Clique para ver os detalhes.')}
     <div class="avisos-grade">
       ${avisos.map((a) => `<a class="aviso-item ${a.tom}" href="${a.link}">
-        <span class="aviso-ic">${ILUSTRA[a.img] || ''}</span>
+        <span class="aviso-ic">${mi({ cartoes: 'credit_card', saiu: 'payments', cofrinho: 'savings', grafico: 'trending_up', calendario: 'calendar_month' }[a.img] || 'trending_up')}</span>
         <span class="aviso-frase">${a.txt}</span>
         <i class="vg-seta" aria-hidden="true">›</i>
       </a>`).join('')}
@@ -2187,6 +2193,288 @@ function blocoPrimeirosPassos() {
 }
 
 /* ============================================================== resumo */
+/* ===================================================== configurar resumo
+   Cada pessoa escolhe quais quadros aparecem no Resumo / Visão do mês e em que ordem
+   (como o "Configurar resumo" do Minhas Finanças). Fica salvo na conta: vale em todo aparelho. */
+const RESUMO_OCULTOS_PADRAO = { controle: ['doze', 'recorrencia', 'saude'], organizacao: [] };
+function cfgResumo(modo) {
+  const r = prefs().resumo?.[modo] || {};
+  return { ordem: Array.isArray(r.ordem) ? r.ordem : [], ocultos: Array.isArray(r.ocultos) ? r.ocultos : RESUMO_OCULTOS_PADRAO[modo] || [], qtd: r.qtd || {} };
+}
+async function salvarCfgResumo(modo, cfg) {
+  const atual = prefs().resumo || {};
+  S.data.prefs[S.perfilId] = await S.store.savePrefs(S.perfilId, { ...prefs(), resumo: { ...atual, [modo]: cfg } });
+}
+function ordenarBlocos(defs, cfg) {
+  const ids = defs.map((d) => d.id);
+  const ordem = [...cfg.ordem.filter((i) => ids.includes(i)), ...ids.filter((i) => !cfg.ordem.includes(i))];
+  return ordem.map((i) => defs.find((d) => d.id === i));
+}
+/** Monta as duas colunas com os quadros visíveis; saldo + gráfico lado a lado quando ficam juntos. */
+function montarColunas(defs, cfg) {
+  const vis = ordenarBlocos(defs, cfg).filter((d) => !cfg.ocultos.includes(d.id));
+  const col = (nome) => {
+    const lista = vis.filter((d) => d.col === nome);
+    let html = '';
+    for (let i = 0; i < lista.length; i++) {
+      const d = lista[i], prox = lista[i + 1];
+      if (d.par && prox && prox.id === d.par) { html += `<div class="mf-topo">${d.html()}${prox.html()}</div>`; i++; }
+      else html += d.html();
+    }
+    return html;
+  };
+  return { principal: col('principal'), lateral: col('lateral') };
+}
+/** Menu "…" de um quadro: opções do quadro + esconder. */
+function menuQuadro(id, itens = '') {
+  return `<div class="mf-menu"><button type="button" class="mf-cab-ic" data-menu aria-haspopup="true" aria-label="Opções do quadro">${ICON.pontos}</button>
+    <div class="mf-menu-pop" hidden>${itens}<button type="button" data-esconder="${id}">${ICON.esconder}<span>Esconder este quadro</span></button></div></div>`;
+}
+function bindQuadros(main, modo, defs) {
+  main.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pop = b.nextElementSibling;
+    const abrir = pop.hidden;
+    document.querySelectorAll('.mf-menu-pop').forEach((p) => { p.hidden = true; });
+    pop.hidden = !abrir;
+  }));
+  main.querySelectorAll('.mf-menu-pop').forEach((p) => p.addEventListener('click', (e) => e.stopPropagation()));
+  main.querySelectorAll('[data-esconder]').forEach((b) => b.addEventListener('click', async () => {
+    const cfg = cfgResumo(modo);
+    await salvarCfgResumo(modo, { ...cfg, ocultos: [...new Set([...cfg.ocultos, b.dataset.esconder])] });
+    toast('Quadro escondido. Para mostrar de novo: Configurar resumo, no fim da tela.');
+    render();
+  }));
+  main.querySelectorAll('[data-qtd]').forEach((b) => b.addEventListener('click', async () => {
+    const [id, n] = b.dataset.qtd.split(':');
+    const cfg = cfgResumo(modo);
+    await salvarCfgResumo(modo, { ...cfg, qtd: { ...cfg.qtd, [id]: Number(n) } });
+    render();
+  }));
+  main.querySelectorAll('[data-expandir]').forEach((b) => b.addEventListener('click', () => {
+    S.resumoAberto = S.resumoAberto || new Set();
+    const id = b.dataset.expandir;
+    if (S.resumoAberto.has(id)) S.resumoAberto.delete(id); else S.resumoAberto.add(id);
+    render();
+  }));
+  main.querySelector('[data-a="config-resumo"]')?.addEventListener('click', () => abrirConfigResumo(modo, defs));
+}
+function abrirConfigResumo(modo, defs) {
+  let cfg = cfgResumo(modo);
+  let ordem = ordenarBlocos(defs, cfg).map((d) => d.id);
+  let ocultos = new Set(cfg.ocultos);
+  const dlg = document.createElement('dialog');
+  dlg.className = 'editor mf-config-dlg';
+  const desenhar = () => {
+    const lista = (col, titulo) => {
+      const ids = ordem.filter((i) => defs.find((d) => d.id === i).col === col);
+      return `<h3 class="sub-secao">${titulo}</h3><ul class="mf-config-lista">${ids.map((i, k) => {
+        const d = defs.find((x) => x.id === i);
+        return `<li class="${ocultos.has(i) ? 'oculto' : ''}">
+          <label><input type="checkbox" data-ver="${i}" ${ocultos.has(i) ? '' : 'checked'}><span><b>${d.nome}</b>${d.desc ? `<small>${d.desc}</small>` : ''}</span></label>
+          <button type="button" class="mf-ic" data-sobe="${i}" ${k === 0 ? 'disabled' : ''} aria-label="Subir ${d.nome}">${ICON.cima}</button>
+          <button type="button" class="mf-ic" data-desce="${i}" ${k === ids.length - 1 ? 'disabled' : ''} aria-label="Descer ${d.nome}">${ICON.baixo}</button>
+        </li>`;
+      }).join('')}</ul>`;
+    };
+    dlg.innerHTML = `<form method="dialog">
+      <header><h2>Configurar resumo</h2></header>
+      <div class="corpo">
+        <p class="sub">Marque os quadros que quer ver e use as setas para mudar a ordem. Fica salvo na sua conta, em todos os aparelhos.</p>
+        ${lista('principal', 'Coluna principal')}
+        ${lista('lateral', 'Coluna da direita (no celular, vem depois)')}
+      </div>
+      <footer><button type="button" class="btn" data-a="padrao">${mi('restart_alt')}<span>Voltar ao padrão</span></button>
+        <div class="direita"><button type="button" class="btn" data-a="cancelar">Cancelar</button><button type="submit" class="btn primario">Salvar</button></div></footer>
+    </form>`;
+    dlg.querySelectorAll('[data-ver]').forEach((c) => c.addEventListener('change', () => { if (c.checked) ocultos.delete(c.dataset.ver); else ocultos.add(c.dataset.ver); desenhar(); }));
+    const mover = (id, d) => {
+      const col = defs.find((x) => x.id === id).col;
+      const ids = ordem.filter((i) => defs.find((x) => x.id === i).col === col);
+      const k = ids.indexOf(id), j = k + d;
+      if (j < 0 || j >= ids.length) return;
+      const a = ordem.indexOf(ids[k]), b = ordem.indexOf(ids[j]);
+      [ordem[a], ordem[b]] = [ordem[b], ordem[a]];
+      desenhar();
+    };
+    dlg.querySelectorAll('[data-sobe]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.sobe, -1)));
+    dlg.querySelectorAll('[data-desce]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.desce, 1)));
+    dlg.querySelector('[data-a="cancelar"]').addEventListener('click', () => { dlg.close(); dlg.remove(); });
+    dlg.querySelector('[data-a="padrao"]').addEventListener('click', () => { ordem = defs.map((d) => d.id); ocultos = new Set(RESUMO_OCULTOS_PADRAO[modo] || []); desenhar(); });
+    dlg.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await salvarCfgResumo(modo, { ...cfg, ordem, ocultos: [...ocultos] });
+        dlg.close(); dlg.remove();
+        toast('Resumo atualizado.');
+        render();
+      } catch (ex) { toast(ex.message, 'erro'); }
+    });
+  };
+  document.body.appendChild(dlg);
+  desenhar();
+  dlg.addEventListener('cancel', () => dlg.remove());
+  dlg.showModal();
+}
+const botaoConfigResumo = () => `<div class="mf-config-pe"><button type="button" class="mf-config-btn" data-a="config-resumo">${mi('dashboard_customize')}<span>Configurar resumo</span></button></div>`;
+
+/* ===================================================== busca inteligente
+   Entende perguntas comuns em português, sem IA externa (roda no próprio navegador):
+   "quanto gastei com mercado em outubro", "maiores despesas do ano", "pix família", "saldo"… */
+const MESES_NORM = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const PALAVRAS_VAZIAS = new Set(('quanto quantos quantas qual quais que eu gastei gasto gastos gastou gasta com de do da dos das no na nos nas em este esse essa esta neste nesse nessa nesta mes ano passado passada ' +
+  'ultimos ultimas ultimo meses o a os as e me meu minha meus minhas foi foram tive tenho por para pra pro um uma ver mostrar mostra mostre lista listar todas todos total soma ' +
+  'valor valores despesa despesas receita receitas recebi recebido recebidos entrou entrada entradas paguei pago pagos compras compra comprei maior maiores menor menores mais menos ' +
+  'acima abaixo ate hoje ontem semana r reais gastamos foi sao qto qtos onde como teve tem houve lancamento lancamentos transacao transacoes saidas saida saiu caro caros barato baratos').split(' '));
+
+function buscarInteligente(texto, anoSel, mesSel) {
+  let t = ` ${normDesc(texto).replace(/[?!.;]/g, ' ')} `;
+  const hoje = isoHoje();
+  const anoHoje = Number(hoje.slice(0, 4)), mesHoje = Number(hoje.slice(5, 7));
+  const usadas = new Set();
+  const marca = (palavras) => palavras.split(' ').forEach((p) => usadas.add(p));
+  // ---- período
+  let ini = null, fim = null, nomePer = '';
+  const mesNome = MESES_NORM.findIndex((m) => new RegExp(`\\b${m}\\b`).test(t));
+  const anoTxt = (t.match(/\b(20\d{2})\b/) || [])[1];
+  const ult = t.match(/\bultim[oa]s?\s+(\d{1,2})\s+mes(es)?\b/);
+  if (mesNome >= 0) {
+    const a = anoTxt ? Number(anoTxt) : anoSel;
+    ini = `${a}-${pad2(mesNome + 1)}-01`; fim = isoFim(a, mesNome + 1); nomePer = `em ${MESES[mesNome].toLowerCase()} de ${a}`;
+    marca(MESES_NORM[mesNome]); if (anoTxt) usadas.add(anoTxt);
+  } else if (/\bmes passado\b/.test(t)) {
+    const p = anterior(anoHoje, mesHoje); ini = `${p.ano}-${pad2(p.mes)}-01`; fim = isoFim(p.ano, p.mes); nomePer = `em ${MESES[p.mes - 1].toLowerCase()} de ${p.ano}`;
+  } else if (ult) {
+    const n = Math.min(24, Math.max(1, Number(ult[1])));
+    const d = new Date(anoHoje, mesHoje - n, 1); ini = isoDe(d); fim = hoje; nomePer = `nos últimos ${n} meses`; usadas.add(ult[1]);
+  } else if (/\bano passado\b/.test(t)) {
+    ini = `${anoHoje - 1}-01-01`; fim = `${anoHoje - 1}-12-31`; nomePer = `em ${anoHoje - 1}`;
+  } else if (anoTxt) {
+    ini = `${anoTxt}-01-01`; fim = `${anoTxt}-12-31`; nomePer = `em ${anoTxt}`; usadas.add(anoTxt);
+  } else if (/\b(este|esse|neste|nesse|no|do) ano\b/.test(t)) {
+    ini = `${anoSel}-01-01`; fim = `${anoSel}-12-31`; nomePer = `em ${anoSel}`;
+  } else if (/\bhoje\b/.test(t)) {
+    ini = fim = hoje; nomePer = 'hoje';
+  } else if (/\bontem\b/.test(t)) {
+    const d = new Date(`${hoje}T12:00`); d.setDate(d.getDate() - 1); ini = fim = isoDe(d); nomePer = 'ontem';
+  } else if (/\bsemana\b/.test(t)) {
+    const d = new Date(`${hoje}T12:00`); d.setDate(d.getDate() - 6); ini = isoDe(d); fim = hoje; nomePer = 'nos últimos 7 dias';
+  } else {
+    ini = `${anoSel}-${pad2(mesSel)}-01`; fim = isoFim(anoSel, mesSel); nomePer = `em ${MESES[mesSel - 1].toLowerCase()} de ${anoSel}`;
+  }
+  // ---- conta / cartão (nome mais longo primeiro: "mercado pago" antes de "mercado")
+  const contasNomes = cats().flatMap((c) => [c.banco && c.nome ? `${c.banco} ${c.nome}` : null, c.nome, c.banco].filter(Boolean).map((n) => ({ c, n: normDesc(n) })))
+    .filter((x) => x.n.length >= 3).sort((a, b) => b.n.length - a.n.length);
+  const conta = contasNomes.find((x) => new RegExp(`\\b${x.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(t));
+  if (conta) { t = t.replace(conta.n, ' '); marca(conta.n); }
+  // ---- categoria
+  const catNomes = classes().map((c) => ({ c, n: normDesc(c.nome) })).filter((x) => x.n.length >= 3).sort((a, b) => b.n.length - a.n.length);
+  const cat = catNomes.find((x) => new RegExp(`\\b${x.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(t));
+  if (cat) { t = t.replace(cat.n, ' '); marca(cat.n); }
+  // ---- tipo, lado, valor, ordem
+  const querDesp = /\b(gast\w*|despes\w*|pagu\w*|pago|compr\w*|saiu|saida\w*|custo\w*)\b/.test(t);
+  const querRec = /\b(receb\w*|receit\w*|entrou|entrad\w*|ganh\w*|rendim\w*)\b/.test(t);
+  const querTransf = /\btransfer\w*\b/.test(t);
+  const escopo = /\bempresa\b/.test(t) ? 'empresa' : /\bpessoal\b/.test(t) ? 'pessoal' : null;
+  if (escopo) usadas.add(escopo);
+  const num = (s) => Number(String(s).replace(/\./g, '').replace(',', '.'));
+  const mMin = t.match(/\b(acima de|mais de|maior que|maiores que|superior a)\s*r?\s*\$?\s*([\d.]+(?:,\d+)?)/);
+  const mMax = t.match(/\b(abaixo de|menos de|menor que|menores que|inferior a|ate)\s*r?\s*\$?\s*([\d.]+(?:,\d+)?)/);
+  const vMin = mMin ? num(mMin[2]) : null, vMax = mMax ? num(mMax[2]) : null;
+  if (mMin) usadas.add(mMin[2].replace(/[.,]/g, '')); if (mMax) usadas.add(mMax[2].replace(/[.,]/g, ''));
+  const ordem = !mMin && /\b(maior|maiores|mais caro|mais caros)\b/.test(t) ? 'desc' : !mMax && /\b(menor|menores|mais barato|mais baratos)\b/.test(t) ? 'asc' : null;
+  // ---- pedidos especiais: saldo e fatura
+  const palavrasRestantes = () => t.split(/\s+/).filter((p) => p.length >= 3 && !PALAVRAS_VAZIAS.has(p) && !usadas.has(p) && !MESES_NORM.includes(p) && !/^\d+$/.test(p));
+  if (/\bsaldos?\b/.test(t) && !querDesp && !querRec) {
+    const lista = (conta && conta.c.tipo === 'debito' ? [conta.c] : contasBancarias());
+    const ate = fim > hoje ? hoje : fim;
+    const total = lista.reduce((s, c) => s + saldoConta(c, ate), 0);
+    return { titulo: `Saldo ${lista.length === 1 ? `de ${esc(lista[0].nome)}` : 'nas contas'} em ${fmtDia(ate)}: <b>${fmtBRL(total)}</b>`,
+      itens: [], linhas: lista.map((c) => `<a class="mf-item" href="#/contas/${anoSel}/${mesSel}/${c.id}">${avatarConta(c)}<span class="mf-item-txt"><b>${esc(c.nome)}</b><small>${esc(SUBTIPOS[c.subtipo] || 'Conta')}</small></span><span class="mf-item-val"><b>${fmtBRL(saldoConta(c, ate))}</b></span></a>`).join('') };
+  }
+  if (/\bfaturas?\b/.test(t) && !querDesp) {
+    const lista = conta && conta.c.tipo === 'credito' ? [conta.c] : cartoesCredito();
+    const a = Number(ini.slice(0, 4)), m = Number(ini.slice(5, 7));
+    const fats = lista.map((c) => ({ c, f: faturaDoMes(c, a, m) })).filter((x) => x.f);
+    return { titulo: `Faturas que vencem em ${MESES[m - 1].toLowerCase()} de ${a}: <b>${fmtBRL(fats.reduce((s, x) => s + x.f.total, 0))}</b>`,
+      itens: [], linhas: fats.map(({ c, f }) => `<a class="mf-item" href="#/cartoes/${a}/${m}/${c.id}">${avatarConta(c)}<span class="mf-item-txt"><b>${esc(c.banco || c.nome)}</b><small>vence ${fmtDia(f.venc)} · ${STATUS_FATURA[f.status].nome}</small></span><span class="mf-item-val"><b>${fmtBRL(f.total)}</b></span></a>`).join('') || '<p class="sub">Nenhum cartão com fechamento e vencimento informados.</p>' };
+  }
+  // ---- filtra as transações
+  const palavras = palavrasRestantes();
+  const tipoOk = (l) => {
+    if (!querDesp && !querRec && !querTransf) return l.destino !== 'transferencia' || !!conta;
+    return (querDesp && l.destino === 'despesa') || (querRec && (l.destino === 'receita' || l.destino === 'rendimento')) || (querTransf && l.destino === 'transferencia');
+  };
+  const base = S.data.lancamentos.filter((l) => l.data >= ini && l.data <= fim && tipoOk(l)
+    && (!conta || l.categoria_id === conta.c.id)
+    && (!cat || l.classe_id === cat.c.id || classePorId(l.classe_id)?.pai_id === cat.c.id)
+    && (!escopo || l.escopo === escopo)
+    && (vMin === null || l.valor > vMin) && (vMax === null || l.valor <= vMax));
+  const itens = palavras.length ? base.filter((l) => { const d = normDesc(l.descricao); return palavras.every((p) => d.includes(p)); }) : base;
+  if (ordem) itens.sort((a, b) => (ordem === 'desc' ? b.valor - a.valor : a.valor - b.valor));
+  else itens.sort((a, b) => b.data.localeCompare(a.data));
+  const desp = itens.filter((l) => l.destino === 'despesa').reduce((s, l) => s + l.valor, 0);
+  const rec = itens.filter((l) => l.destino === 'receita' || l.destino === 'rendimento').reduce((s, l) => s + l.valor, 0);
+  const sobre = [cat ? `com <b>${esc(cat.c.nome)}</b>` : '', conta ? `em <b>${esc(conta.c.banco && conta.c.nome ? `${conta.c.banco} ${conta.c.nome}` : conta.c.nome)}</b>` : '',
+    palavras.length ? `com “${esc(palavras.join(' '))}”` : '', escopo ? `(${escopo})` : ''].filter(Boolean).join(' ');
+  let titulo;
+  if (!itens.length) titulo = `Não encontrei nada ${sobre} ${nomePer}.${palavras.length && base.length ? ' Tente sem a palavra ou com outro período.' : ''}`;
+  else if (ordem) titulo = `${ordem === 'desc' ? 'Maiores' : 'Menores'} ${querRec && !querDesp ? 'receitas' : querDesp ? 'despesas' : 'lançamentos'} ${sobre} ${nomePer}`;
+  else if (querRec && !querDesp) titulo = `Você recebeu <b>${fmtBRL(rec)}</b> ${sobre} ${nomePer} · ${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'}`;
+  else if (querDesp || (!querRec && desp && !rec)) titulo = `Você gastou <b>${fmtBRL(desp)}</b> ${sobre} ${nomePer} · ${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'}`;
+  else titulo = `${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'} ${sobre} ${nomePer}: entrou <b class="pos">${fmtBRL(rec)}</b>, saiu <b class="neg">${fmtBRL(desp)}</b>`;
+  const maior = !ordem && itens.length > 1 ? [...itens].sort((a, b) => b.valor - a.valor)[0] : null;
+  const umMes = ini.slice(0, 7) === fim.slice(0, 7);
+  return {
+    titulo: titulo.replace(/\s+/g, ' '),
+    sub: maior ? `O maior foi ${esc(maior.descricao)}: ${fmtBRL(maior.valor)} em ${fmtDia(maior.data)}.` : '',
+    itens: itens.slice(0, 8),
+    mais: itens.length > 8 ? itens.length - 8 : 0,
+    filtro: umMes ? { ano: Number(ini.slice(0, 4)), mes: Number(ini.slice(5, 7)), aba: querRec && !querDesp ? 'receitas' : querTransf ? 'transferencias' : 'despesas',
+      ft: { busca: palavras.join(' '), conta: conta?.c.id || '', escopo: escopo || 'todos', classe: cat?.c.id || '' } } : null,
+  };
+}
+const SUGESTOES_BUSCA = ['Quanto gastei com mercado este mês?', 'Maiores despesas do ano', 'Quanto recebi no mês passado?', 'Saldo das contas', 'Faturas deste mês', 'Gastos acima de 500 nos últimos 3 meses'];
+function blocoBusca() {
+  return `<section class="card mf-busca">
+    <form class="mf-busca-form" role="search">
+      <img class="mf-busca-logo" src="icons/icon.svg?v=mqs" alt="" width="26" height="26">
+      <input type="search" name="q" placeholder="Pesquisar no Finanças Marques" autocomplete="off" aria-label="Pesquisar" value="${esc(S.buscaTxt || '')}">
+      <button type="submit" class="mf-ic mf-brilho" aria-label="Pesquisar">${ICON.brilho}</button>
+    </form>
+    <div class="mf-busca-sug">${SUGESTOES_BUSCA.map((s) => `<button type="button" class="chip-sug" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+    <div class="mf-busca-res" aria-live="polite"></div>
+  </section>`;
+}
+function bindBusca(main, ano, mes) {
+  const form = main.querySelector('.mf-busca-form');
+  if (!form) return;
+  const res = main.querySelector('.mf-busca-res');
+  const responder = (txt) => {
+    S.buscaTxt = txt;
+    if (!txt.trim()) { res.innerHTML = ''; return; }
+    const r = buscarInteligente(txt, ano, mes);
+    res.innerHTML = `<div class="mf-resp"><p class="mf-resp-tit">${ICON.brilho}<span>${r.titulo}</span></p>${r.sub ? `<p class="sub">${r.sub}</p>` : ''}
+      ${r.linhas ? `<div class="mf-lista">${r.linhas}</div>` : r.itens.map((x) => {
+        const entrada = sentidoDe(x) === 'entrada';
+        const c = contaPorId(x.categoria_id);
+        return `<button class="mf-ult" data-id="${x.id}">${x.destino === 'transferencia' ? `<span class="ic-cat transf" aria-hidden="true">${mi('swap_horiz')}</span>` : iconeCat(classePorId(x.classe_id))}
+          <span class="mf-ult-txt"><b>${esc(x.descricao)}</b><small>${esc(c?.banco || c?.nome || '')}</small></span>
+          <span class="mf-ult-lado"><b class="${entrada ? 'pos' : ''}">${fmtBRL(x.valor)}</b><small>${fmtDia(x.data)}</small></span></button>`;
+      }).join('')}
+      <div class="mf-resp-pe">${r.mais ? `<span class="sub">e mais ${r.mais}</span>` : '<span></span>'}${r.filtro ? '<button type="button" class="btn" data-a="ver-trans">Ver em Transações</button>' : ''}<button type="button" class="btn" data-a="limpar-busca">Limpar</button></div></div>`;
+    res.querySelectorAll('.mf-ult[data-id]').forEach((b) => b.addEventListener('click', () => abrirLancamento(S.data.lancamentos.find((x) => x.id === b.dataset.id), { ano, mes })));
+    res.querySelector('[data-a="ver-trans"]')?.addEventListener('click', () => {
+      S.filtroTrans = r.filtro.ft;
+      location.hash = `#/lancamentos/${r.filtro.ano}/${r.filtro.mes}/${r.filtro.aba}`;
+    });
+    res.querySelector('[data-a="limpar-busca"]').addEventListener('click', () => { form.q.value = ''; responder(''); form.q.focus(); });
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); responder(form.q.value); });
+  main.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => { form.q.value = b.dataset.sug; responder(b.dataset.sug); }));
+  if (S.buscaTxt) responder(S.buscaTxt);
+}
+
 function renderResumo(main, ano, mes) {
   const pa = anterior(ano, mes);
   const t = totaisControle(ano, mes);
@@ -2230,47 +2518,51 @@ function renderResumo(main, ano, mes) {
     </section>`;
   };
 
-  main.innerHTML = `
-    ${cabecalhoMes(ano, mes, '#/mes', `
-      <a class="btn" href="#/calendario/${ano}/${mes}">${ICON.calendario}<span>Calendário</span></a>
-      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`)}
-
-    ${pend || nConf ? `<div class="faixa-aviso">${ICON.classificar}
-      <span>${[pend ? `${pend} ${pend === 1 ? 'gasto' : 'gastos'} sem categoria` : '', nConf ? `${nConf} ${nConf === 1 ? 'item' : 'itens'} para conferir` : ''].filter(Boolean).join(' · ')}</span>
-      <a class="btn" href="#/classificar/${ano}/${mes}">Resolver agora</a></div>` : ''}
-
-    ${blocoPrimeirosPassos()}
-
-    <div class="mf-grid">
-      <div class="mf-principal">
-        <div class="mf-topo">
-          <a class="card mf-saldo" href="#/contas/${ano}/${mes}" title="Ver as contas">
+  const cfg = cfgResumo('controle');
+  const qtd = (id) => cfg.qtd[id] || 5;
+  const aberto = (id) => S.resumoAberto?.has(id);
+  const qtdItens = (id) => [5, 10, 15].map((n) => `<button type="button" data-qtd="${id}:${n}" class="${qtd(id) === n ? 'ativo' : ''}">${qtd(id) === n ? ICON.check : mi('check', 'vazio')}<span>Últimos ${n} lançamentos</span></button>`).join('');
+  const ultimas = (id, titulo, lista, aba, vazio) => `<section class="card">
+    <div class="mf-cab"><h2>${titulo}</h2><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/lancamentos/${ano}/${mes}/${aba}" title="Ver todas" aria-label="Ver todas">${ICON.abrir}</a>${menuQuadro(id, qtdItens(id))}</div></div>
+    ${lista.length ? lista.slice(0, qtd(id)).map(itemUltima).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${vazio}</span></div>`}
+  </section>`;
+  const roscaQuadro = (id, canvas, titulo, fatias, link, vazio) => {
+    const total = fatias.reduce((s, x) => s + x.v, 0);
+    return `<section class="card mf-rosca-card">
+      <div class="mf-cab"><h2>${titulo}</h2><div class="mf-cab-acoes">${fatias.length ? `<button type="button" class="mf-cab-ic" data-expandir="${id}" aria-label="${aberto(id) ? 'Fechar a lista' : 'Abrir a lista'}">${mi(aberto(id) ? 'expand_less' : 'expand_more')}</button>` : ''}<a class="mf-cab-ic" href="${link}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a>${menuQuadro(id)}</div></div>
+      ${fatias.length ? `<div class="rosca mf-rosca"><canvas id="${canvas}"></canvas><div class="rosca-centro"><strong>${fmtBRL(total)}</strong><span>Total</span></div></div>
+        ${aberto(id) ? `<div class="mf-cat-lista">${fatias.map((x) => `<a class="mf-cat-linha" href="#/categorias/${ano}/${mes}/${id === 'catRec' ? 'receitas' : 'despesas'}" ${x.c ? `data-cat="${x.c.id}"` : ''}>${iconeCat(x.c)}<span><b>${esc(x.nome)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}% do total</small></span><b>${fmtBRL(x.v)}</b></a>`).join('')}</div>`
+          : `<ul class="mf-leg-cat">${fatias.slice(0, 6).map((x) => `<li title="${esc(x.nome)}: ${fmtBRL(x.v)}">${iconeCat(x.c, 'mini')}<span>${esc(x.nome)}</span></li>`).join('')}</ul>`}`
+        : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${vazio}</span></div>`}
+    </section>`;
+  };
+  const recs = dadosRecorrencia(despesas).filter((x) => x.v > 0);
+  const totDesp = despesas.reduce((s, x) => s + x.valor, 0);
+  const defs = [
+    { id: 'saldo', col: 'principal', nome: 'Saldo (inicial, atual e previsto)', par: 'evolucao', html: () => `<a class="card mf-saldo" href="#/contas/${ano}/${mes}" title="Ver as contas">
             <div class="mf-passo"><span class="mf-bolinha feita">${ICON.check}</span><div><strong>${fmtBRL(sIni)}</strong><span>Inicial</span></div></div>
             <div class="mf-passo atual"><span class="mf-bolinha"></span><div><strong class="mf-saldo-valor ${sAtual < 0 ? 'neg' : ''}">${fmtBRL(sAtual)}</strong><span>${ehMesAtual ? 'Saldo atual' : `Saldo em ${fmtDia(fimMes)}`}</span></div></div>
             <div class="mf-passo"><span class="mf-bolinha prev">${ICON.relogio}</span><div><strong>${fmtBRL(sPrev)}</strong><span>Previsto</span></div></div>
             ${semSaldoInicial.length && contas.length ? `<p class="hint aviso-txt">Falta o saldo inicial de ${semSaldoInicial.length === 1 ? 'uma conta' : `${semSaldoInicial.length} contas`}.</p>` : ''}
-          </a>
-          <section class="card mf-evol">
-            <div class="mf-cab"><div><h2>Evolução das despesas</h2><p class="sub">Últimos 7 dias</p></div><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a></div>
+          </a>` },
+    { id: 'evolucao', col: 'principal', nome: 'Evolução das despesas', desc: 'Últimos 7 dias', html: () => `<section class="card mf-evol">
+            <div class="mf-cab"><div><h2>Evolução das despesas</h2><p class="sub">Últimos 7 dias</p></div><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a>${menuQuadro('evolucao')}</div></div>
             <div class="canvas-box mf-evol-box"><canvas id="g-evol7"></canvas></div>
             <div class="mf-evol-leg"><span class="neg">Gasto diário</span><span class="azul">Acumulado no mês</span></div>
-          </section>
-        </div>
-
-        <section class="visao-geral">
-          <h2 class="secao">Visão geral</h2>
+          </section>` },
+    { id: 'busca', col: 'principal', nome: 'Pesquisar', desc: 'Busca por perguntas: “quanto gastei com mercado”', html: blocoBusca },
+    { id: 'visao', col: 'principal', nome: 'Visão geral', desc: 'Saldo, recebido, gasto e balanço', html: () => `<section class="visao-geral">
+          <div class="mf-cab mf-cab-secao"><h2 class="secao">Visão geral</h2>${menuQuadro('visao')}</div>
           <div class="vg-grade">
-            <a class="card vg" href="#/contas/${ano}/${mes}" title="Ver as contas"><span class="vg-icone azul">${ILUSTRA.banco}</span><div><strong>${fmtBRL(t.saldo)}</strong><span>Saldo nas contas</span>${chipVariacao(t.saldo, tAnt.saldo)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver as receitas"><span class="vg-icone verde">${ILUSTRA.entrou}</span><div><strong class="pos">${fmtBRL(t.receitas)}</strong><span>Total recebido</span>${chipVariacao(t.receitas, tAnt.receitas)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver as despesas"><span class="vg-icone vermelho">${ILUSTRA.saiu}</span><div><strong class="neg">${fmtBRL(t.despesas)}</strong><span>Total gasto</span>${chipVariacao(t.despesas, tAnt.despesas, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ILUSTRA.balanco}</span><div><strong class="${cls(t.balanco)}">${fmtBRL(t.balanco)}</strong><span>Balanço</span>${chipVariacao(t.balanco, tAnt.balanco)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/contas/${ano}/${mes}" title="Ver as contas"><span class="vg-icone azul">${ICON.banco}</span><div><strong>${fmtBRL(t.saldo)}</strong><span>Saldo nas contas</span>${chipVariacao(t.saldo, tAnt.saldo)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver as receitas"><span class="vg-icone verde">${ICON.receita}</span><div><strong class="pos">${fmtBRL(t.receitas)}</strong><span>Total recebido</span>${chipVariacao(t.receitas, tAnt.receitas)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver as despesas"><span class="vg-icone vermelho">${ICON.despesa}</span><div><strong class="neg">${fmtBRL(t.despesas)}</strong><span>Total gasto</span>${chipVariacao(t.despesas, tAnt.despesas, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ICON.balanco}</span><div><strong class="${cls(t.balanco)}">${fmtBRL(t.balanco)}</strong><span>Balanço</span>${chipVariacao(t.balanco, tAnt.balanco)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
           </div>
-        </section>
-
-        ${blocoAvisos(avisosDoMes(ano, mes, t, tAnt))}
-
-        <section class="card">
-          <div class="mf-cab"><h2>Resumo das contas</h2><a class="mf-cab-ic" href="#/contas/${ano}/${mes}" title="Abrir Contas" aria-label="Abrir Contas">${ICON.abrir}</a></div>
+        </section>` },
+    { id: 'avisos', col: 'principal', nome: 'O que mudou neste mês', desc: 'Avisos de fatura, gastos e parcelas', html: () => blocoAvisos(avisosDoMes(ano, mes, t, tAnt)) },
+    { id: 'contas', col: 'principal', nome: 'Resumo das contas', html: () => `<section class="card">
+          <div class="mf-cab"><h2>Resumo das contas</h2><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/contas/${ano}/${mes}" title="Abrir Contas" aria-label="Abrir Contas">${ICON.abrir}</a>${menuQuadro('contas')}</div></div>
           ${contas.length ? `<div class="mf-lista">
             ${contas.map((c) => {
               const atual = ehMesAtual ? saldoConta(c, hojeIso) : saldoConta(c, fimMes);
@@ -2281,10 +2573,9 @@ function renderResumo(main, ano, mes) {
             }).join('')}
             <div class="mf-total"><span><b>Total</b><small>Saldo previsto</small></span><span class="mf-item-val"><b>${fmtBRL(sAtual)}</b><small>${fmtBRL(sPrev)}</small></span></div>
           </div>` : '<div class="mf-vazio">' + ICON.nuvem + '<b>Nenhuma conta</b><span><a href="#/ajustes">Cadastrar contas →</a></span></div>'}
-        </section>
-
-        <section class="card">
-          <div class="mf-cab"><h2>Cartões de crédito</h2><a class="mf-cab-ic" href="#/cartoes/${ano}/${mes}" title="Abrir Cartões" aria-label="Abrir Cartões">${ICON.abrir}</a></div>
+        </section>` },
+    { id: 'cartoes', col: 'principal', nome: 'Cartões de crédito', html: () => `<section class="card">
+          <div class="mf-cab"><h2>Cartões de crédito</h2><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/cartoes/${ano}/${mes}" title="Abrir Cartões" aria-label="Abrir Cartões">${ICON.abrir}</a>${menuQuadro('cartoes')}</div></div>
           ${cartoes.length ? `<div class="mf-lista">
             ${cartoes.map((c) => {
               const f = faturaDoMes(c, ano, mes);
@@ -2299,27 +2590,41 @@ function renderResumo(main, ano, mes) {
             <div class="mf-total"><span><b>Total</b><small>Próxima</small></span><span class="mf-item-val"><b>${fmtBRL(cartoes.reduce((s, c) => s + (faturaDoMes(c, ano, mes)?.total || 0), 0))}</b><small>${fmtBRL(cartoes.reduce((s, c) => s + (proxFatura(c, ano, mes) || 0), 0))}</small></span></div>
           </div>` : `<div class="vazio-cartao"><p class="sub">Esta conta ainda não tem nenhum cartão de crédito cadastrado.</p>
             <a class="btn primario" href="#/ajustes">${ICON.cartao}<span>Cadastrar um cartão</span></a></div>`}
-        </section>
-      </div>
+        </section>` },
+    { id: 'doze', col: 'principal', nome: 'Últimos 12 meses', desc: 'Receitas e despesas de cada mês', html: () => `<section class="card"><div class="mf-cab"><h2>Últimos 12 meses</h2><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}" aria-label="Abrir em Gráficos">${ICON.abrir}</a>${menuQuadro('doze')}</div></div><div class="canvas-box mf-evol-box"><canvas id="g-doze"></canvas></div></section>` },
+    { id: 'ultDesp', col: 'lateral', nome: 'Últimas despesas', html: () => ultimas('ultDesp', 'Últimas despesas', despesas, 'despesas', 'Nenhuma despesa neste mês') },
+    { id: 'ultRec', col: 'lateral', nome: 'Últimas receitas', html: () => ultimas('ultRec', 'Últimas receitas', receitas, 'receitas', 'Nenhuma receita neste mês') },
+    { id: 'catDesp', col: 'lateral', nome: 'Despesas por categoria', html: () => roscaQuadro('catDesp', 'g-rd', 'Despesas por categoria', fatD, `#/graficos/${ano}/${mes}/despesas`, 'Nenhuma despesa neste mês') },
+    { id: 'catRec', col: 'lateral', nome: 'Receitas por categoria', html: () => roscaQuadro('catRec', 'g-rr', 'Receitas por categoria', fatR, `#/graficos/${ano}/${mes}/receitas`, 'Nenhuma receita neste mês') },
+    { id: 'recorrencia', col: 'lateral', nome: 'Despesas por recorrência', desc: 'Fixas, parceladas e variáveis', html: () => `<section class="card"><div class="mf-cab"><h2>Despesas por recorrência</h2>${menuQuadro('recorrencia')}</div>${recs.length ? `<div class="mf-lado-lista">${recs.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${totDesp ? Math.round((x.v / totDesp) * 100) : 0}%</small></div>`).join('')}</div>` : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b></div>`}</section>` },
+    { id: 'saude', col: 'lateral', nome: 'Saúde financeira', desc: 'Nota de 0 a 100 dos últimos 3 meses', html: () => { const sd = saudeFinanceira(ano, mes); return `<section class="card"><div class="mf-cab"><h2>Saúde financeira</h2><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}/outros" aria-label="Abrir em Gráficos">${ICON.abrir}</a>${menuQuadro('saude')}</div></div><div class="mf-saude-topo"><div class="mf-nota ${sd.cls}"><strong>${sd.nota}</strong><small>de 100</small></div><div><span class="mf-tag ${sd.cls === 'boa' ? 'ok' : 'ruim'}">${sd.rotulo}</span><p class="sub">${sd.destaque.texto}</p></div></div></section>`; } },
+  ];
+  const colunas = montarColunas(defs, cfg);
 
-      <aside class="mf-lateral">
-        <section class="card">
-          <div class="mf-cab"><h2>Últimas despesas</h2><a class="mf-cab-ic" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver todas" aria-label="Ver todas as despesas">${ICON.abrir}</a></div>
-          ${despesas.length ? despesas.slice(0, 5).map(itemUltima).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma despesa neste mês</span></div>`}
-        </section>
-        <section class="card">
-          <div class="mf-cab"><h2>Últimas receitas</h2><a class="mf-cab-ic" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver todas" aria-label="Ver todas as receitas">${ICON.abrir}</a></div>
-          ${receitas.length ? receitas.slice(0, 5).map(itemUltima).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma receita neste mês</span></div>`}
-        </section>
-        ${roscaMf('g-rd', 'Despesas por categoria', fatD, `#/graficos/${ano}/${mes}`, 'Nenhuma despesa neste mês')}
-        ${roscaMf('g-rr', 'Receitas por categoria', fatR, `#/graficos/${ano}/${mes}/receitas`, 'Nenhuma receita neste mês')}
-      </aside>
-    </div>`;
+  main.innerHTML = `
+    ${cabecalhoMes(ano, mes, '#/mes', `
+      <a class="btn" href="#/calendario/${ano}/${mes}">${ICON.calendario}<span>Calendário</span></a>
+      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`)}
 
+    ${pend || nConf ? `<div class="faixa-aviso">${ICON.classificar}
+      <span>${[pend ? `${pend} ${pend === 1 ? 'gasto' : 'gastos'} sem categoria` : '', nConf ? `${nConf} ${nConf === 1 ? 'item' : 'itens'} para conferir` : ''].filter(Boolean).join(' · ')}</span>
+      <a class="btn" href="#/classificar/${ano}/${mes}">Resolver agora</a></div>` : ''}
+
+    ${blocoPrimeirosPassos()}
+
+    <div class="mf-grid">
+      <div class="mf-principal">${colunas.principal}</div>
+      <aside class="mf-lateral">${colunas.lateral}</aside>
+    </div>
+    ${botaoConfigResumo()}`;
+
+  bindQuadros(main, 'controle', defs);
+  bindBusca(main, ano, mes);
   main.querySelectorAll('.mf-ult[data-id]').forEach((b) => b.addEventListener('click', () => {
     abrirLancamento(S.data.lancamentos.find((x) => x.id === b.dataset.id), { ano, mes });
   }));
   main.querySelectorAll('a.mf-item[href*="/cartoes/"]').forEach((a) => a.addEventListener('click', () => { S.cartaoSel = a.href.split('/').pop(); }));
+  main.querySelectorAll('[data-cat]').forEach((a) => a.addEventListener('click', () => { S.catSel = a.dataset.cat; }));
   if (!window.Chart) return;
 
   // Evolução das despesas: barras do gasto de cada dia + linha do acumulado do mês
@@ -2356,9 +2661,20 @@ function renderResumo(main, ano, mes) {
       options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => `${x.label}: ${fmtBRL(x.parsed)}` } } } },
     }));
   };
+  const g12 = main.querySelector('#g-doze');
+  if (g12) {
+    const m12 = mesesDoPeriodo(ano, mes, '12m');
+    const tt = m12.map((p) => totaisControle(p.ano, p.mes));
+    S.charts.push(new Chart(g12, { type: 'bar', data: { labels: m12.map(rotuloMesCurto), datasets: [
+      { label: 'Receitas', data: tt.map((x) => x.receitas), backgroundColor: cssVar('--c-receita'), borderRadius: 999, maxBarThickness: 10 },
+      { label: 'Despesas', data: tt.map((x) => x.despesas), backgroundColor: cssVar('--c-despesa'), borderRadius: 999, maxBarThickness: 10 } ] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBRL(c.parsed.y)}` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: muted } }, y: { grid: { color: borda }, border: { display: false }, ticks: { color: muted } } } } }));
+  }
   rosca('g-rd', fatD);
   rosca('g-rr', fatR);
 }
+
 
 /** Valor da próxima fatura (a do mês seguinte), para mostrar "Próxima" como no Minhas Finanças. */
 function proxFatura(c, ano, mes) {
@@ -3499,33 +3815,43 @@ function renderGraficos(main, ano, mes, aba) {
 /* ================================================= ícones de categoria */
 // Ícone redondo e colorido para cada categoria, escolhido pelo nome (sem precisar configurar)
 const ICONES_CAT = [
-  [/mercad|hortifr|supermerc|compra/, '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.5L22 7H6"/>'],
-  [/aliment|restaur|lanche|comida|refei|ifood|padar/, '<path d="M7 2v20M4 2v6a3 3 0 0 0 6 0V2M17 2c-1.7 1.3-3 3.8-3 7h3v13"/>'],
-  [/familia|mesada|filho|filha|esposa|marido/, '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 6 4.8"/>'],
-  [/combust|posto|transport|uber|carro|ve[ií]cul|estacion|ped[aá]gio/, '<path d="M5 17h14M6 17l1.5-6h9L18 17M4 17v3h3v-3M17 17v3h3v-3"/><circle cx="7.5" cy="14" r=".6"/><circle cx="16.5" cy="14" r=".6"/>'],
-  [/sa[uú]de|farm[aá]c|m[eé]dic|hospital|dent/, '<path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.7l-1-1.1a5.5 5.5 0 1 0-7.8 7.8L12 22l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>'],
-  [/educa|escola|curso|faculd|livro/, '<path d="M2 7l10-4 10 4-10 4L2 7z"/><path d="M6 9v5c0 1.7 2.7 3 6 3s6-1.3 6-3V9"/>'],
-  [/lazer|jogo|divers|viage|cinema/, '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>'],
-  [/assinat|stream|netflix|spotify/, '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9l5 3-5 3V9z"/>'],
-  [/telef|internet|celular/, '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".8"/>'],
-  [/luz|[aá]gua|g[aá]s|energia/, '<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>'],
-  [/aluguel|casa|moradia|condom/, '<path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/>'],
-  [/funcion|sal[aá]rio|pr[oó]-?labore|retirada/, '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'],
-  [/imposto|taxa|tarifa|simples|das\b/, '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'],
-  [/fornecedor|estoque|mercadoria/, '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>'],
-  [/venda|cliente|servi[cç]o/, '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/>'],
-  [/rendim|invest|aplica/, '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'],
-  [/manuten|reparo|conserto/, '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z"/>'],
-  [/fatura|cart[aã]o|pagament/, '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'],
-  [/reembols|estorno/, '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'],
+  [/mercad|hortifr|supermerc|compra/, 'shopping_cart'],
+  [/aliment|restaur|lanche|comida|refei|ifood|padar/, 'restaurant'],
+  [/familia|mesada|filho|filha|esposa|marido/, 'family_restroom'],
+  [/combust|posto|gasolina/, 'local_gas_station'],
+  [/transport|uber|carro|ve[ií]cul|estacion|ped[aá]gio/, 'directions_car'],
+  [/sa[uú]de|farm[aá]c|m[eé]dic|hospital|dent/, 'medical_services'],
+  [/educa|escola|curso|faculd|livro/, 'school'],
+  [/jogo|game/, 'sports_esports'],
+  [/esporte|futebol|academia|fut/, 'sports_soccer'],
+  [/lazer|divers|cinema/, 'attractions'],
+  [/viage|passage|hotel/, 'flight'],
+  [/assinat|stream|netflix|spotify/, 'subscriptions'],
+  [/telef|internet|celular/, 'wifi'],
+  [/luz|[aá]gua|g[aá]s|energia/, 'bolt'],
+  [/aluguel|casa|moradia|condom/, 'home'],
+  [/roupa|vestu|camisa|cal[cç]ado/, 'checkroom'],
+  [/presente/, 'redeem'],
+  [/pet|animal|ra[cç][aã]o/, 'pets'],
+  [/funcion|sal[aá]rio|pr[oó]-?labore|retirada/, 'badge'],
+  [/imposto|taxa|tarifa|simples|das/, 'receipt_long'],
+  [/fornecedor|estoque|mercadoria/, 'inventory_2'],
+  [/venda|cliente|servi[cç]o/, 'sell'],
+  [/cashback/, 'currency_exchange'],
+  [/rendim|invest|aplica|poupan/, 'savings'],
+  [/manuten|reparo|conserto/, 'build'],
+  [/fatura|cart[aã]o/, 'credit_card'],
+  [/pagament|extra|pix/, 'payments'],
+  [/reembols|estorno/, 'undo'],
+  [/empresa|trabalho/, 'work'],
 ];
-const ICONE_OUTROS = '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>';
+const ICONE_OUTROS = 'more_horiz';
 /** Bolinha colorida com o ícone da categoria (ou "?" para sem categoria). */
 function iconeCat(c, extra = '') {
-  if (!c) return `<span class="ic-cat sem ${extra}" aria-hidden="true">?</span>`;
+  if (!c) return `<span class="ic-cat sem ${extra}" aria-hidden="true">${mi('question_mark')}</span>`;
   const n = normDesc(nomeClasse(c));
-  const d = (ICONES_CAT.find(([re]) => re.test(n)) || [null, ICONE_OUTROS])[1];
-  return `<span class="ic-cat ${extra}" style="--cor:${c.cor}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg></span>`;
+  const nome = (ICONES_CAT.find(([re]) => re.test(n)) || [null, ICONE_OUTROS])[1];
+  return `<span class="ic-cat ${extra}" style="--cor:${c.cor}" aria-hidden="true">${mi(nome)}</span>`;
 }
 
 /* ============================================ blocos usados nas páginas */
@@ -3584,7 +3910,7 @@ function linhaExtrato(l, { saldo = null, mostrarConta = false } = {}) {
   const conta = mostrarConta ? S.data.categorias.find((x) => x.id === l.categoria_id) : null;
   const rec = l.destino === 'despesa' ? recorrenciaDe(l) : null;
   return `<button class="ext-linha" data-lanc="${l.id}">
-    ${t ? '<span class="ic-cat transf" aria-hidden="true">⇄</span>' : iconeCat(c)}
+    ${t ? `<span class="ic-cat transf" aria-hidden="true">${mi('swap_horiz')}</span>` : iconeCat(c)}
     <span class="ext-txt"><b>${esc(l.descricao)}</b>
       <small>${fmtDia(l.data)} · ${esc(rotuloLanc(l))}${conta ? ` · ${esc(conta.banco || conta.nome)}` : ''}
         ${l.parcelas ? `<span class="tag parcela">${textoParcela(l)}</span>` : rec === 'fixa' ? '<span class="tag fixa">fixa</span>' : ''}
@@ -5247,34 +5573,50 @@ async function importar(lido) {
 
 /* ============================================================== ícones */
 const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+// Ícones no estilo do Minhas Finanças: Material Symbols Rounded (Google, licença Apache 2.0)
+const mi = (nome, extra = '') => `<span class="mi ${extra}" aria-hidden="true">${nome}</span>`;
 const ICON = {
-  menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
-  mes: svg('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M8.5 14.5l2.2 2.2 4.8-4.8"/>'),
-  geral: svg('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
-  grafico: svg('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
-  ano: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>'),
-  ajustes: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
-  mais: svg('<path d="M12 5v14M5 12h14"/>'),
-  banco: svg('<path d="M3 10h18L12 4 3 10z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'),
-  cartao: svg('<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/>'),
-  editar: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
-  classificar: svg('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
-  categorias: svg('<path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>'),
-  calendario: svg('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><circle cx="8" cy="14" r="1"/><circle cx="12" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>'),
-  lista: svg('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'),
-  upload: svg('<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'),
-  cadeado: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
-  ajuda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>'),
-  trocar: svg('<path d="M17 3l4 4-4 4"/><path d="M21 7H9"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h12"/>'),
-  sair: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
-  check: svg('<path d="M20 6 9 17l-5-5"/>'),
-  fechar: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
-  abrir: svg('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
-  relogio: svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/>'),
+  menu: mi('menu'),
+  mes: mi('space_dashboard'),
+  geral: mi('monitoring'),
+  grafico: mi('pie_chart'),
+  ano: mi('calendar_view_month'),
+  ajustes: mi('settings'),
+  mais: mi('add'),
+  banco: mi('account_balance'),
+  cartao: mi('credit_card'),
+  editar: mi('edit'),
+  classificar: mi('sell'),
+  categorias: mi('category'),
+  calendario: mi('calendar_month'),
+  lista: mi('receipt_long'),
+  upload: mi('upload_file'),
+  cadeado: mi('lock'),
+  ajuda: mi('help'),
+  trocar: mi('swap_horiz'),
+  sair: mi('logout'),
+  check: mi('check'),
+  fechar: mi('close'),
+  abrir: mi('open_in_new'),
+  relogio: mi('schedule'),
   nuvem: '<svg class="ic-nuvem" viewBox="0 0 64 48" aria-hidden="true"><circle cx="34" cy="24" r="20" fill="currentColor" opacity=".35"/><path d="M14 30a7 7 0 0 1 7-7 9 9 0 0 1 17 1 6 6 0 0 1 1 12H16a6 6 0 0 1-2-6z" fill="currentColor" opacity=".7"/></svg>',
-  pendente: svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4"/><path d="M12 16h.01"/>'),
-  lapis: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
-  pontos: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
+  pendente: mi('error'),
+  lapis: mi('edit'),
+  pontos: mi('more_horiz'),
+  busca: mi('search'),
+  brilho: mi('auto_awesome'),
+  ajustar: mi('tune'),
+  cima: mi('arrow_upward'),
+  baixo: mi('arrow_downward'),
+  ver: mi('visibility'),
+  esconder: mi('visibility_off'),
+  transacoes: mi('payments'),
+  carteira: mi('account_balance_wallet'),
+  receita: mi('add'),
+  despesa: mi('remove'),
+  balanco: mi('swap_vert'),
+  investir: mi('savings'),
+  tendencia: mi('trending_up'),
 };
 
 boot();

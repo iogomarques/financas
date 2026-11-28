@@ -10,7 +10,7 @@
 //     meses:       [{perfil_id, ano, mes, receita, investimento, rendimento, saldo_inicial, despesas, formulas, observacao}],
 //     lancamentos: [{id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave}],
 //     prefs:       { [perfil_id]: {pct_investir, meses_reserva, pct_max_gasto} } }
-import { uid } from './util.js?v=20261128195158';
+import { uid } from './util.js?v=20261128202336';
 
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
@@ -217,7 +217,7 @@ async function supabaseStore(cfg) {
   const CLASSE_COLS = 'id, perfil_id, nome, cor, ordem, ativo, escopo_padrao, tipo, pai_id';
   const REGRA_COLS = 'id, perfil_id, texto, classe_id, escopo';
   const MES_COLS = 'perfil_id, ano, mes, receita, investimento, rendimento, saldo_inicial, despesas, formulas, observacao';
-  const PREF_COLS = 'perfil_id, pct_investir, meses_reserva, pct_max_gasto, meus_nomes, modo';
+  const PREF_COLS = 'perfil_id, pct_investir, meses_reserva, pct_max_gasto, meus_nomes, modo, resumo';
   const LANC_COLS = 'id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave, sentido, recorrencia, parcela, parcelas, portador';
 
   const comId = (row, x) => (x.id ? { ...row, id: x.id } : row);
@@ -382,6 +382,7 @@ async function supabaseStore(cfg) {
         perfil_id: perfilId, pct_investir: p.pct_investir, meses_reserva: p.meses_reserva, pct_max_gasto: p.pct_max_gasto,
         meus_nomes: Array.isArray(p.meus_nomes) ? p.meus_nomes : [],
         modo: p.modo === 'controle' || p.modo === 'organizacao' ? p.modo : null,
+        resumo: p.resumo && typeof p.resumo === 'object' ? p.resumo : null,
       };
       const salvo = check(await sb.from('fin_preferencias').upsert(row, { onConflict: 'user_id,perfil_id' }).select(PREF_COLS).single());
       const { perfil_id: _id, ...resto } = salvo;
