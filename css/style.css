@@ -1114,7 +1114,7 @@ h3.sub-secao { font-size: .78rem; text-transform: uppercase; letter-spacing: .05
   .menu-alternar { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; flex: none; }
   .menu-alternar:hover { background: var(--surface-2); color: var(--text); }
   .menu-alternar svg { width: 20px; height: 20px; }
-  .layout.compacto .marca img, .layout.compacto .marca > span, .layout.compacto .nav a > span,
+  .layout.compacto .marca img, .layout.compacto .marca > span, .layout.compacto .nav a > span:not(.mi),
   .layout.compacto .nav-titulo, .layout.compacto .tema, .layout.compacto .lateral-pe > div { display: none; }
   .layout.compacto .marca { justify-content: center; padding: 0; }
   .layout.compacto .nav a { justify-content: center; padding: .65rem; position: relative; }
@@ -1903,7 +1903,9 @@ dialog.mf-config-dlg { width: min(560px, calc(100vw - 24px)); }
 .nav-botao.girando .mi { animation: girar 1s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 @media (max-width: 900px) { .nav-botao { display: none; } }
-.layout.compacto .nav-botao span { display: none; }
+.layout.compacto .nav-botao span:not(.mi) { display: none; }
+.layout.compacto .nav-botao { justify-content: center; padding: .65rem; }
+.layout.compacto .lateral-pe .pe-trocar { display: none; }
 button.mf-cab-ic { border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; }
 button.mf-cab-ic:hover { background: var(--surface-2); }
 

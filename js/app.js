@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128203910';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128203910';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128203910';
-import { lerPlanilha } from './importer.js?v=20261128203910';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128203910';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128203910';
-import { ILUSTRA } from './ilustra.js?v=20261128203910';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128204351';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128204351';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128204351';
+import { lerPlanilha } from './importer.js?v=20261128204351';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128204351';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128204351';
+import { ILUSTRA } from './ilustra.js?v=20261128204351';
 
 const app = document.getElementById('app');
 const S = {
@@ -2719,7 +2719,7 @@ function renderResumo(main, ano, mes) {
       scales: {
         x: { grid: { display: false }, ticks: { color: muted } },
         y: { position: 'left', grid: { color: borda }, border: { display: false }, ticks: { color: cssVar('--c-despesa'), callback: (v) => `R$ ${v.toLocaleString('pt-BR')}` } },
-        y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', callback: (v) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${v}`) } },
+        y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', maxTicksLimit: 5, callback: (v) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${v}`) } },
       },
     },
   }));
@@ -3610,7 +3610,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
         { type: 'line', label: 'Acumulado', data: dias.map(acum), borderColor: '#60a5fa', backgroundColor: '#60a5fa', borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
       ] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: tip },
-        scales: { x: eixoX, y: { ...eixoY, position: 'left' }, y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', callback: curto } } } },
+        scales: { x: eixoX, y: { ...eixoY, position: 'left' }, y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', maxTicksLimit: 5, callback: curto } } } },
     });
     novo('g-12m', {
       type: 'bar',
