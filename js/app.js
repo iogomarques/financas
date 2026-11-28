@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128203616';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128203616';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128203616';
-import { lerPlanilha } from './importer.js?v=20261128203616';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128203616';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128203616';
-import { ILUSTRA } from './ilustra.js?v=20261128203616';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128203910';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128203910';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128203910';
+import { lerPlanilha } from './importer.js?v=20261128203910';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128203910';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128203910';
+import { ILUSTRA } from './ilustra.js?v=20261128203910';
 
 const app = document.getElementById('app');
 const S = {
@@ -543,7 +543,27 @@ function grafico(canvas, linhas) {
 }
 
 /* ================================================================== boot */
+/* Aviso de versão nova: o GitHub guarda a página por alguns minutos (e o atalho do celular, mais ainda).
+   O site confere a versão publicada ao abrir e ao voltar para a aba; se mudou, oferece atualizar. */
+const VERSAO_ATUAL = (new URL(import.meta.url).searchParams.get('v')) || '';
+async function conferirVersao() {
+  if (!VERSAO_ATUAL || /^(localhost|127\.)/.test(location.hostname) || document.querySelector('.aviso-versao')) return;
+  try {
+    const html = await (await fetch(`${location.pathname}?nv=${Date.now()}`, { cache: 'no-store' })).text();
+    const v = (html.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (!v || v === VERSAO_ATUAL) return;
+    const aviso = document.createElement('div');
+    aviso.className = 'aviso-versao';
+    aviso.setAttribute('role', 'status');
+    aviso.innerHTML = `${mi('auto_awesome')}<span>Há uma versão nova do site.</span><button type="button" class="btn primario">Atualizar</button>`;
+    aviso.querySelector('button').addEventListener('click', () => location.reload());
+    document.body.appendChild(aviso);
+  } catch { /* sem internet: tenta de novo depois */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') conferirVersao(); });
+
 async function boot() {
+  setTimeout(conferirVersao, 3000);
   S.filtro = lerFiltro();
   try {
     S.store = await createStore();
