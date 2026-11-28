@@ -1408,7 +1408,7 @@ a.sp-linha:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--bord
 body { font-synthesis: none; font-optical-sizing: auto; }
 /* hierarquia: título na cor mais forte, texto corrido um tom abaixo, detalhes no cinza */
 p, li, dd { color: var(--text-2); }
-.sub, .hint, small { color: var(--muted); }
+.sub, .hint { color: var(--muted); }
 p, li, dd, .sub, .hint { text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; }
 /* pesos mais leves (antes 700–800 em quase tudo): o destaque vem do tom e do tamanho */
@@ -1469,7 +1469,7 @@ b, strong { font-weight: 620; }
 .aviso-item.bom { --tom: var(--pos); }
 .aviso-item.info { --tom: #f59e0b; }
 .aviso-ic { flex: none; width: 40px; height: 40px; }
-.aviso-txt { flex: 1; min-width: 0; text-wrap: pretty; }
+.aviso-frase { flex: 1; min-width: 0; text-wrap: pretty; }
 .aviso-item .vg-seta { position: static; margin-inline-start: auto; }
 
 /* Primeiros passos com barra de progresso */
@@ -1479,3 +1479,161 @@ b, strong { font-weight: 620; }
 .checklist li.feito .check { color: var(--accent-ink, #fff); }
 .checklist li.proximo .check { border-color: var(--accent); color: var(--accent); }
 .checklist li:not(.feito):not(.proximo) { opacity: .7; }
+
+/* =====================================================================
+   ESTRUTURA "MINHAS FINANÇAS" (Resumo): principal à esquerda, lateral à direita
+   ===================================================================== */
+.mf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 1rem; align-items: start; }
+.mf-principal, .mf-lateral { display: grid; gap: 1rem; min-width: 0; }
+@media (max-width: 1150px) { .mf-grid { grid-template-columns: minmax(0, 1fr); } }
+.mf-topo { display: grid; grid-template-columns: minmax(220px, 290px) minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 720px) { .mf-topo { grid-template-columns: minmax(0, 1fr); } }
+.mf-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
+.mf-cab h2 { margin: 0; }
+.mf-cab h2::before { display: none; }
+.mf-cab .sub { margin: .1rem 0 0; font-size: .8rem; }
+.mf-cab-ic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--muted); }
+.mf-cab-ic:hover { background: var(--surface-2); color: var(--text); }
+.mf-cab-ic svg { width: 18px; height: 18px; }
+
+/* saldo: inicial → atual → previsto, ligados por uma linha */
+a.mf-saldo { display: grid; gap: 1.1rem; align-content: center; color: inherit; text-decoration: none; position: relative; padding-inline-start: 1.1rem; }
+a.mf-saldo::before { content: ""; position: absolute; inset-inline-start: calc(1.1rem + 11px); top: 2.2rem; bottom: 2.2rem; border-inline-start: 2px dashed var(--border); }
+a.mf-saldo:hover { box-shadow: var(--shadow-hover); }
+.mf-passo { display: flex; align-items: center; gap: .9rem; position: relative; }
+.mf-passo > div { display: grid; min-width: 0; }
+.mf-passo strong { font-size: 1rem; font-weight: 600; }
+.mf-passo span:not(.mf-bolinha) { color: var(--muted); font-size: .82rem; }
+.mf-passo.atual strong { font-size: 1.55rem; font-weight: 700; letter-spacing: -.02em; }
+.mf-bolinha { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 2px solid var(--border); color: var(--muted); position: relative; z-index: 1; }
+.mf-bolinha svg { width: 13px; height: 13px; }
+.mf-bolinha.feita { background: #60a5fa; border-color: #60a5fa; color: #fff; }
+.mf-passo.atual .mf-bolinha { background: #60a5fa; border-color: color-mix(in srgb, #60a5fa 35%, var(--surface)); box-shadow: 0 0 0 5px color-mix(in srgb, #60a5fa 22%, transparent); }
+.mf-evol-box { height: 210px; }
+.mf-evol-leg { display: flex; justify-content: space-between; font-size: .75rem; margin-top: .3rem; }
+.mf-evol-leg .azul { color: #60a5fa; }
+
+/* listas no estilo do Minhas Finanças */
+.mf-lista { display: grid; }
+.mf-item { display: flex; align-items: center; gap: .8rem; padding: .65rem .2rem; color: inherit; text-decoration: none; border-radius: 10px; }
+.mf-item + .mf-item { border-top: 1px solid var(--border); }
+.mf-item:hover { background: var(--surface-2); }
+.mf-item .avatar-conta { width: 38px; height: 38px; border-radius: 50%; }
+.mf-item-txt { flex: 1; min-width: 0; display: grid; }
+.mf-item-txt b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf-item-txt small, .mf-item-val small { color: var(--muted); font-size: .78rem; }
+.mf-item-val { display: grid; justify-items: end; text-align: end; white-space: nowrap; }
+.mf-item-val b { font-weight: 600; display: inline-flex; align-items: center; gap: .3rem; }
+.mf-total { display: flex; justify-content: space-between; align-items: center; margin-top: .5rem; padding: .7rem .8rem; border-radius: 12px; background: var(--surface-2); }
+.mf-total > span:first-child { display: grid; }
+.mf-total small { color: var(--muted); font-size: .78rem; }
+.mf-st { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--border); color: #fff; }
+.mf-st.ok { background: var(--pos); }
+.mf-st.ruim { background: var(--neg); }
+.mf-st svg { width: 11px; height: 11px; }
+
+/* últimas despesas / receitas */
+.mf-ult { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .6rem .3rem; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.mf-ult + .mf-ult { border-top: 1px solid var(--border); border-radius: 0; }
+.mf-ult:hover { background: var(--surface-2); border-radius: 10px; }
+.mf-ult-txt { flex: 1; min-width: 0; display: grid; }
+.mf-ult-txt b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf-ult-txt small, .mf-ult-lado small { color: var(--muted); font-size: .76rem; }
+.mf-ult-lado { display: grid; justify-items: end; white-space: nowrap; }
+.mf-ult-lado b { font-weight: 600; }
+
+/* roscas da lateral */
+.mf-rosca { height: 210px; }
+.mf-rosca .rosca-centro strong { font-size: 1.15rem; }
+.mf-rosca .rosca-centro span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mf-leg-cat { list-style: none; margin: .8rem 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem .9rem; }
+.mf-leg-cat li { display: grid; justify-items: center; gap: .2rem; font-size: .72rem; color: var(--muted); max-width: 76px; text-align: center; }
+.mf-leg-cat li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 76px; }
+.ic-cat.mini { width: 28px; height: 28px; }
+.ic-cat.mini svg { width: 14px; height: 14px; }
+/* estado vazio "Nada aqui" */
+.mf-vazio { display: grid; justify-items: center; gap: .2rem; padding: 1.2rem .5rem; text-align: center; color: var(--muted); font-size: .85rem; }
+.mf-vazio b { color: var(--text); font-weight: 600; }
+.ic-nuvem { width: 64px; height: 48px; color: var(--muted); margin-bottom: .3rem; }
+
+/* Cartões (estrutura Minhas Finanças): um quadro por cartão */
+.mf-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.mf-cartao { display: grid; gap: .7rem; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.mf-cartao:hover { box-shadow: var(--shadow-hover); transform: translateY(-1px); }
+.mf-cartao:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mf-cartao-cab { display: flex; align-items: center; gap: .7rem; }
+.mf-cartao-cab .avatar-conta { width: 42px; height: 42px; border-radius: 10px; font-size: 1rem; }
+.mf-cartao-nome { flex: 1; min-width: 0; display: grid; }
+.mf-cartao-nome b { font-weight: 600; line-height: 1.25; }
+.mf-cartao-nome small { color: var(--muted); font-size: .78rem; }
+.mf-cartao-acoes { display: flex; gap: .15rem; }
+.mf-ic { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
+.mf-ic:hover { background: var(--surface-2); color: var(--text); }
+.mf-ic svg { width: 18px; height: 18px; }
+.mf-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.mf-tres > div { display: grid; min-width: 0; }
+.mf-tres > div:nth-child(2) { text-align: center; }
+.mf-tres > div:nth-child(3) { text-align: end; }
+.mf-tres small { color: var(--muted); font-size: .75rem; }
+.mf-tres b { font-weight: 550; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mf-tres-b { padding-top: .6rem; border-top: 1px dashed var(--border); }
+.mf-uso { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.mf-uso span { display: block; height: 100%; min-width: 10px; border-radius: inherit; background: #60a5fa; }
+.mf-uso span.medio { background: #f59e0b; }
+.mf-uso span.alto { background: var(--neg); }
+.mf-uso-pct { margin-top: -.45rem; text-align: end; font-size: .72rem; color: var(--muted); }
+.mf-fatura { display: flex; justify-content: space-between; align-items: center; padding-top: .6rem; border-top: 1px solid var(--border); }
+.mf-fatura span { font-weight: 550; }
+.mf-fatura strong { font-size: 1.15rem; font-weight: 700; display: inline-flex; align-items: center; gap: .35rem; }
+.mf-cartao-pe { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: .78rem; }
+.mf-tag { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.mf-tag svg { width: 13px; height: 13px; }
+.mf-tag.ok { background: color-mix(in srgb, var(--pos) 18%, transparent); color: var(--pos); }
+.mf-tag.ruim { background: color-mix(in srgb, var(--neg) 18%, transparent); color: var(--neg); }
+/* rodapé com totais (Efetivadas / Pendentes / Total) */
+.mf-rodape { position: sticky; bottom: .6rem; z-index: 5; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem 1.2rem; margin-top: .2rem;
+  padding: .6rem 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-hover); font-size: .85rem; color: var(--muted); }
+.mf-rodape span { display: inline-flex; align-items: center; gap: .35rem; }
+.mf-rodape svg { width: 15px; height: 15px; }
+.mf-rodape b { color: var(--text); font-weight: 600; }
+.mf-rodape .total b { font-size: 1.05rem; }
+@media (max-width: 900px) { .mf-rodape { bottom: calc(76px + env(safe-area-inset-bottom)); justify-content: space-between; } }
+
+/* tabelas no estilo Minhas Finanças */
+.mf-tabela th { font-size: .78rem; color: var(--muted); font-weight: 550; }
+.mf-tabela td, .mf-tabela th { padding-block: .7rem; }
+.mf-tabela .num { text-align: end; white-space: nowrap; }
+.mf-tabela td.num.sub { color: var(--muted); font-size: .88rem; }
+.mf-tabela .acoes-col { text-align: end; width: 1%; white-space: nowrap; }
+.ponto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.ponto.pos { background: var(--pos); } .ponto.neg { background: var(--neg); } .ponto.azul { background: #60a5fa; }
+
+/* Transações: situação, ações e etiquetas de categoria como no Minhas Finanças */
+.tabela-trans .t-sit { width: 1%; text-align: center; }
+.sit { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
+.sit svg { width: 15px; height: 15px; }
+.sit.ok { color: var(--pos); background: color-mix(in srgb, var(--pos) 14%, transparent); }
+.sit.pend { color: #f59e0b; background: color-mix(in srgb, #f59e0b 14%, transparent); }
+.tabela-trans .t-acoes { width: 1%; text-align: end; }
+.tabela-trans tr:hover .t-acoes .mf-ic { color: var(--text); }
+.chips-cat { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+@media (max-width: 900px) { .tabela-trans .t-sit, .tabela-trans .t-acoes { display: none; } }
+
+/* Extrato: lista dia a dia + gráficos */
+.mf-extrato { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .mf-extrato { grid-template-columns: minmax(0, 1fr); } }
+.mf-ext-graf { position: sticky; top: 1rem; }
+.mf-ext-saldos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding: .8rem 1rem; margin-bottom: .8rem; border-radius: 12px; background: var(--surface-2); }
+.mf-ext-saldos > div { display: grid; }
+.mf-ext-saldos > div:nth-child(2) { text-align: center; } .mf-ext-saldos > div:nth-child(3) { text-align: end; }
+.mf-ext-saldos small { color: var(--muted); font-size: .75rem; }
+.mf-ext-saldos b { font-weight: 600; }
+.mf-dia { margin-top: .6rem; }
+.mf-dia-cab { padding: .45rem .8rem; border-radius: 10px; background: var(--surface-2); color: #60a5fa; font-size: .85rem; font-weight: 550; }
+.mf-dia-saldo { display: flex; align-items: center; gap: .7rem; padding: .55rem .5rem .55rem .85rem; font-size: .88rem; }
+.mf-dia-saldo span:nth-child(2) { flex: 1; }
+.mf-dia-saldo b { font-weight: 600; }
+.mf-ext-tot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 1rem 0 0; }
+.mf-ext-tot > div { padding: .6rem .7rem; border-radius: 10px; background: var(--surface-2); }
+.mf-ext-tot dt { color: var(--muted); font-size: .75rem; }
+.mf-ext-tot dd { margin: 0; font-weight: 600; }

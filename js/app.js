@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261127101220';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261127101220';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261127101220';
-import { lerPlanilha } from './importer.js?v=20261127101220';
-import { lerExtrato, normDesc } from './extrato.js?v=20261127101220';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261127101220';
-import { ILUSTRA } from './ilustra.js?v=20261127101220';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128194546';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128194546';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128194546';
+import { lerPlanilha } from './importer.js?v=20261128194546';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128194546';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128194546';
+import { ILUSTRA } from './ilustra.js?v=20261128194546';
 
 const app = document.getElementById('app');
 const S = {
@@ -91,12 +91,8 @@ function segurarParaConfirmar(btn, aoConfirmar) {
 
 const cls = (v) => (v === null || v === undefined ? '' : v < 0 ? 'neg' : v > 0 ? 'pos' : '');
 const money = (v) => `<span class="${cls(v)}">${fmtBRL(v)}</span>`;
-/** Valor em destaque com centavos menores: R$ 1.566<small>,15</small> */
-const grande = (v) => {
-  const s = fmtBRL(v);
-  const m = /^(.*)(,\d{2})$/.exec(s);
-  return m ? `${m[1]}<small>${m[2]}</small>` : s;
-};
+/** Valor em destaque: centavos na mesma cor e tamanho do resto (pedido do usuário). */
+const grande = (v) => fmtBRL(v);
 
 /* tema: 'light' (padrão), 'dark' ou 'auto' (segue o aparelho) */
 function temaAtual() { try { return localStorage.getItem('financas-tema') || 'dark'; } catch { return 'dark'; } }
@@ -1193,6 +1189,7 @@ const sentidoDe = (l) => l.sentido || (l.destino === 'receita' || l.destino === 
 /** Nome da conta/cartão do lançamento. */
 const contaDe = (l) => S.data.categorias.find((c) => c.id === l.categoria_id)?.nome || l.conta || '';
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const DIAS_LONGO = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const pad2 = (n) => String(n).padStart(2, '0');
 const isoHoje = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const fmtDia = (iso) => { const [a, m, d] = iso.split('-').map(Number); return `${pad2(d)}/${pad2(m)}`; };
@@ -1295,7 +1292,11 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
 
   const chipClasse = (l) => {
     const c = classePorId(l.classe_id);
-    if (c) return `<span class="chip-cat" style="--cor:${c.cor}">${esc(nomeClasse(c))}</span>`;
+    if (c) {
+      // como no Minhas Finanças: a categoria principal e a subcategoria em etiquetas separadas
+      const pai = c.pai_id && classePorId(c.pai_id);
+      return `<span class="chips-cat">${pai ? `<span class="chip-cat" style="--cor:${pai.cor}">${esc(pai.nome)} ›</span>` : ''}<span class="chip-cat" style="--cor:${c.cor}">${esc(c.nome)}${pai ? '' : ' ›'}</span></span>`;
+    }
     if (l.destino !== 'despesa') return `<span class="chip-cat ${l.destino === 'receita' ? 'sem' : ''}" style="--cor:${l.destino === 'rendimento' ? '#0ea5e9' : '#10b981'}">${l.destino === 'receita' ? 'receita sem categoria' : DESTINOS[l.destino]}</span>`;
     return '<span class="chip-cat sem">sem categoria</span>';
   };
@@ -1304,16 +1305,19 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
   const linhaTabela = (l) => {
     const entrada = sentidoDe(l) === 'entrada';
     const c = contaPorId(l.categoria_id);
+    const efetivada = l.data <= isoHoje();
     return `<tr class="clicavel" data-id="${l.id}" tabindex="0">
+      <td class="t-sit"><span class="sit ${efetivada ? 'ok' : 'pend'}" title="${efetivada ? 'Efetivada' : 'Pendente (data futura)'}">${efetivada ? ICON.check : ICON.relogio}</span></td>
       <td class="t-desc"><div class="t-desc-in">${l.destino === 'transferencia' ? '<span class="ic-cat transf" aria-hidden="true">⇄</span>' : iconeCat(classePorId(l.classe_id))}<div><b>${esc(l.descricao)}</b>${l.parcelas ? ` <span class="tag parcela">${textoParcela(l)}</span>` : ''}${l.portador ? ` <span class="tag">${esc(l.portador)}</span>` : ''}<small class="t-meta">${fmtDia(l.data)} · ${esc(c?.banco || c?.nome || l.conta || '')}</small></div></div></td>
       <td class="t-cat">${chipClasse(l)} ${chipLado(l)}</td>
       <td class="t-conta">${celConta(c)}</td>
       <td class="t-data">${fmtData(l.data)}</td>
       <td class="t-valor ${entrada ? 'pos' : l.destino === 'despesa' ? 'neg' : ''}">${entrada ? '+' : '−'} ${fmtBRL(l.valor)}</td>
+      <td class="t-acoes"><span class="mf-ic" aria-hidden="true">${ICON.lapis}</span></td>
     </tr>`;
   };
   const tabela = (lista, vazio) => (lista.length ? `<div class="tabela-wrap"><table class="tabela tabela-trans">
-      <thead><tr><th>Descrição</th><th class="t-cat">Categoria</th><th class="t-conta">Conta</th><th class="t-data">Data</th><th class="t-valor">Valor</th></tr></thead>
+      <thead><tr><th class="t-sit">Situação</th><th>Descrição</th><th class="t-cat">Categoria</th><th class="t-conta">Conta</th><th class="t-data">Efetivação</th><th class="t-valor">Valor</th><th class="t-acoes">Ações</th></tr></thead>
       <tbody>${lista.sort((a, b) => b.data.localeCompare(a.data) || a.descricao.localeCompare(b.descricao)).map(linhaTabela).join('')}</tbody>
     </table></div>` : `<div class="vazio-lanc"><p class="sub">${vazio}</p></div>`);
 
@@ -1336,12 +1340,14 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
     corpo = `<section class="card">
       ${filtros}
       ${tabela(lista, base.length ? 'Nada com esse filtro.' : `Nenhuma ${aba === 'despesas' ? 'despesa' : 'receita'} em ${MESES[mes - 1].toLowerCase()}. Importe o extrato ou lance à mão.`)}
-      <div class="rodape-trans">
-        <span>${lista.length} ${aba === 'despesas' ? (lista.length === 1 ? 'despesa' : 'despesas') : (lista.length === 1 ? 'receita' : 'receitas')}</span>
-        <span>Pessoal <b>${fmtBRL(pes)}</b></span><span>Empresa <b>${fmtBRL(emp)}</b></span>
-        <span class="total">Total <b class="${aba === 'despesas' ? 'neg' : 'pos'}">${fmtBRL(soma(lista))}</b></span>
-      </div>
-    </section>`;
+    </section>
+    <div class="mf-rodape">
+      <span>${lista.length} ${aba === 'despesas' ? (lista.length === 1 ? 'despesa' : 'despesas') : (lista.length === 1 ? 'receita' : 'receitas')}</span>
+      <span>Pessoal <b>${fmtBRL(pes)}</b></span><span>Empresa <b>${fmtBRL(emp)}</b></span>
+      <span>${ICON.check} Efetivadas: <b>${fmtBRL(soma(lista.filter((x) => x.data <= isoHoje())))}</b></span>
+      <span>${ICON.relogio} Pendentes: <b>${fmtBRL(soma(lista.filter((x) => x.data > isoHoje())))}</b></span>
+      <span class="total">Total: <b class="${aba === 'despesas' ? 'neg' : 'pos'}">${fmtBRL(soma(lista))}</b></span>
+    </div>`;
   } else if (aba === 'transferencias') {
     const pares = paresTransferencia(transf.filter(passa));
     corpo = `<section class="card">
@@ -1361,46 +1367,53 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
         <span class="total">Total movimentado <b>${fmtBRL(pares.reduce((s, p) => s + p.valor, 0))}</b></span></div>
     </section>`;
   } else {
-    // Extrato: tudo do mês, dia a dia, com o gráfico de entradas e saídas
+    // Extrato (como no Minhas Finanças): à esquerda o mês dia a dia com o saldo no fim de cada dia;
+    // à direita os gráficos de entradas e de saídas por dia
     const lista = doMes.filter(passa);
-    const entradas = soma(lista.filter((l) => l.destino === 'receita' || l.destino === 'rendimento'));
-    const saidas = soma(lista.filter((l) => l.destino === 'despesa'));
+    const contasSaldo = ft.conta ? cats().filter((c) => c.id === ft.conta && c.tipo === 'debito') : contasBancarias();
+    const saldoEm = (iso) => contasSaldo.reduce((s2, c) => s2 + saldoConta(c, iso), 0);
+    const pa = anterior(ano, mes);
+    const hojeIso = isoHoje();
+    const fimMes = isoFim(ano, mes);
+    const ini = saldoEm(isoFim(pa.ano, pa.mes));
+    const atual = saldoEm(hojeIso.startsWith(pre) ? hojeIso : fimMes);
+    const prev = saldoEm(fimMes);
     const porDia = new Map();
-    for (const l of [...lista].sort((a, b) => b.data.localeCompare(a.data))) {
+    for (const l of [...lista].sort((x, y) => y.data.localeCompare(x.data))) {
       if (!porDia.has(l.data)) porDia.set(l.data, []);
       porDia.get(l.data).push(l);
     }
-    corpo = `
-      <section class="mini-kpis">
-        <div class="card"><span>Entradas</span><strong class="pos">${fmtBRL(entradas)}</strong></div>
-        <div class="card"><span>Saídas</span><strong class="neg">${fmtBRL(saidas)}</strong></div>
-        <div class="card"><span>Transferências</span><strong>${fmtBRL(soma(lista.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'saida')))}</strong></div>
-        <div class="card"><span>Resultado</span><strong class="${cls(entradas - saidas)}">${fmtBRL(entradas - saidas)}</strong></div>
-      </section>
-      <section class="card grafico">
-        ${tituloCard('Dia a dia', 'Entradas e saídas de cada dia do mês.', 'grafico')}
-        <div class="canvas-box pequeno"><canvas id="g-extrato"></canvas></div>
-      </section>
-      <section class="card">
+    corpo = `<div class="mf-extrato">
+      <section class="card mf-ext-lista">
+        <div class="mf-ext-saldos"><div><small>Inicial</small><b>${fmtBRL(ini)}</b></div><div><small>Saldo atual</small><b>${fmtBRL(atual)}</b></div><div><small>Previsto</small><b>${fmtBRL(prev)}</b></div></div>
         ${filtros}
-        ${!lista.length ? '<div class="vazio-lanc"><p class="sub">Nenhuma movimentação neste mês.</p></div>'
+        ${!lista.length ? `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma movimentação neste mês.</span></div>`
           : [...porDia.entries()].map(([dia, ls]) => {
             const d = new Date(dia + 'T12:00:00');
-            const totalDia = ls.reduce((s, l) => s + (l.destino === 'despesa' ? -l.valor : l.destino === 'receita' || l.destino === 'rendimento' ? l.valor : 0), 0);
-            return `<div class="dia"><div class="dia-cab"><span>${DIAS[d.getDay()]}, ${fmtDia(dia)}</span><span class="${cls(totalDia)}">${fmtBRL(totalDia)}</span></div>
+            return `<div class="mf-dia"><div class="mf-dia-cab">${pad2(d.getDate())} • ${DIAS_LONGO[d.getDay()]}</div>
               ${ls.map((l) => {
                 const entrada = sentidoDe(l) === 'entrada';
                 const t = l.destino === 'transferencia';
                 const c = contaPorId(l.categoria_id);
-                const cl = classePorId(l.classe_id);
-                return `<button class="lanc ${t ? 'transf' : ''}" data-id="${l.id}">
-                  ${t ? '<span class="ic-cat transf" aria-hidden="true">⇄</span>' : iconeCat(cl)}
-                  <span class="lanc-txt"><b>${esc(l.descricao)}</b><small>${esc(rotuloLanc(l))} · ${esc(c?.banco || c?.nome || l.conta || '')}</small></span>
-                  <span class="lanc-valor ${t ? '' : entrada ? 'pos' : 'neg'}">${entrada ? '+' : '−'} ${fmtBRL(l.valor)}</span>
+                return `<button class="mf-ult" data-id="${l.id}">
+                  ${t ? '<span class="ic-cat transf" aria-hidden="true">⇄</span>' : iconeCat(classePorId(l.classe_id))}
+                  <span class="mf-ult-txt"><b title="${esc(l.descricao)}">${esc(l.descricao)}</b><small>${esc(c?.banco || c?.nome || l.conta || '')}</small></span>
+                  <span class="mf-ult-lado"><b class="${t ? '' : entrada ? 'pos' : 'neg'}">${entrada ? '' : '-'}${fmtNum(l.valor)}</b></span>
                 </button>`;
-              }).join('')}</div>`;
+              }).join('')}
+              ${contasSaldo.length ? `<div class="mf-dia-saldo"><span class="ponto azul"></span><span>${dia > hojeIso ? 'Saldo previsto' : 'Saldo'}</span><b>${fmtNum(saldoEm(dia))}</b></div>` : ''}
+            </div>`;
           }).join('')}
-      </section>`;
+      </section>
+      <section class="card mf-ext-graf">
+        <div class="mf-cab"><h2>Entradas e saídas por dia</h2></div>
+        <h3 class="sub-secao">Entradas</h3><div class="canvas-box pequeno"><canvas id="g-ext-ent"></canvas></div>
+        <h3 class="sub-secao">Saídas</h3><div class="canvas-box pequeno"><canvas id="g-ext-sai"></canvas></div>
+        <dl class="mf-ext-tot"><div><dt>Entradas</dt><dd class="pos">${fmtBRL(soma(lista.filter((l) => l.destino === 'receita' || l.destino === 'rendimento')))}</dd></div>
+          <div><dt>Saídas</dt><dd class="neg">${fmtBRL(soma(lista.filter((l) => l.destino === 'despesa')))}</dd></div>
+          <div><dt>Transferências</dt><dd>${fmtBRL(soma(lista.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'saida')))}</dd></div></dl>
+      </section>
+    </div>`;
   }
 
   main.innerHTML = `
@@ -1431,9 +1444,8 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
       if (b2) { b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); }
     }, 250);
   });
-  // Gráfico do extrato: entradas e saídas por dia
-  const canvas = main.querySelector('#g-extrato');
-  if (canvas && window.Chart) {
+  // Gráficos do extrato: entradas e saídas de cada dia, em linhas preenchidas
+  if (main.querySelector('#g-ext-ent') && window.Chart) {
     const dias = new Date(ano, mes, 0).getDate();
     const ent = Array(dias).fill(0), sai = Array(dias).fill(0);
     for (const l of doMes.filter(passa)) {
@@ -1441,21 +1453,17 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
       if (l.destino === 'receita' || l.destino === 'rendimento') ent[d] += l.valor;
       else if (l.destino === 'despesa') sai[d] += l.valor;
     }
-    S.charts.push(new Chart(canvas, {
-      type: 'bar',
-      data: {
-        labels: Array.from({ length: dias }, (_, i) => pad2(i + 1)),
-        datasets: [
-          { label: 'Entradas', data: ent, backgroundColor: cssVar('--c-receita'), borderRadius: 4, maxBarThickness: 16 },
-          { label: 'Saídas', data: sai, backgroundColor: cssVar('--c-despesa'), borderRadius: 4, maxBarThickness: 16 },
-        ],
-      },
+    const linha = (id, dados, cor, rotulo) => S.charts.push(new Chart(main.querySelector('#' + id), {
+      type: 'line',
+      data: { labels: Array.from({ length: dias }, (_, i) => pad2(i + 1)), datasets: [{ label: rotulo, data: dados, borderColor: cor, backgroundColor: cor + '33', fill: true, tension: 0.4, borderWidth: 2, pointRadius: 2 }] },
       options: {
-        responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { labels: { color: cssVar('--muted'), boxWidth: 12, usePointStyle: true } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBRL(c.parsed.y)}` } } },
-        scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted') } }, y: { grid: { color: cssVar('--border') }, ticks: { color: cssVar('--muted'), callback: (v) => v.toLocaleString('pt-BR') } } },
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${rotulo}: ${fmtBRL(c.parsed.y)}` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted'), maxRotation: 0, autoSkip: true } }, y: { grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--muted'), callback: (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('pt-BR')} mil` : v) } } },
       },
     }));
+    linha('g-ext-ent', ent, '#34d399', 'Entradas');
+    linha('g-ext-sai', sai, '#f87171', 'Saídas');
   }
 }
 
@@ -1596,7 +1604,7 @@ function categoriaPorHistorico(descricao) {
   return achado?.categoria_id || null;
 }
 
-function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'despesa' } = {}) {
+function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'despesa', categoria_id: contaNova = null } = {}) {
   const c = cats().filter((x) => x.ativo !== false || x.id === existente?.categoria_id);
   if (!c.length) { toast('Cadastre um cartão ou categoria em Ajustes primeiro.', 'erro'); location.hash = '#/ajustes'; return; }
   const hoje = new Date();
@@ -1621,7 +1629,7 @@ function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'desp
         <datalist id="lista-descricoes">${descricoes.map((d) => `<option value="${esc(d)}">`).join('')}</datalist>
         <div class="campos-2">
           <label class="campo"><span>Conta / cartão</span>
-            <select name="categoria_id">${c.map((x) => `<option value="${x.id}" ${existente?.categoria_id === x.id ? 'selected' : ''}>${esc(x.nome)} (${x.tipo === 'debito' ? 'débito' : 'crédito'})</option>`).join('')}</select>
+            <select name="categoria_id">${c.map((x) => `<option value="${x.id}" ${(existente?.categoria_id || contaNova) === x.id ? 'selected' : ''}>${esc(x.nome)} (${x.tipo === 'debito' ? 'débito' : 'crédito'})</option>`).join('')}</select>
           </label>
           <label class="campo" data-com-classe><span data-rotulo-classe>Categoria</span>
             <select name="classe_id"></select>
@@ -2181,7 +2189,7 @@ function blocoAvisos(avisos) {
     <div class="avisos-grade">
       ${avisos.map((a) => `<a class="aviso-item ${a.tom}" href="${a.link}">
         <span class="aviso-ic">${ILUSTRA[a.img] || ''}</span>
-        <span class="aviso-txt">${a.txt}</span>
+        <span class="aviso-frase">${a.txt}</span>
         <i class="vg-seta" aria-hidden="true">›</i>
       </a>`).join('')}
     </div>
@@ -2223,29 +2231,44 @@ function renderResumo(main, ano, mes) {
   const pa = anterior(ano, mes);
   const t = totaisControle(ano, mes);
   const tAnt = totaisControle(pa.ano, pa.mes);
-  const hoje = new Date();
-  const ehMesAtual = hoje.getFullYear() === ano && hoje.getMonth() + 1 === mes;
+  const hojeIso = isoHoje();
+  const ehMesAtual = hojeIso.startsWith(`${ano}-${pad2(mes)}`);
+  const fimMes = isoFim(ano, mes);
   const contas = contasBancarias();
   const cartoes = cartoesCredito();
-  const map = indexMeses(efetivos());
-  const l = linhaMes(ano, mes, map, cats());
-  const lAnt = linhaMes(pa.ano, pa.mes, map, cats());
   const semSaldoInicial = contas.filter((c) => c.saldo_inicial === null || c.saldo_inicial === undefined);
   const pend = semClasse(t.doMes).length;
   const nConf = conferir(`${ano}-${pad2(mes)}`).length;
+  // Saldo como no Minhas Finanças: inicial (fim do mês anterior) → atual (hoje) → previsto (fim do mês)
+  const somaSaldo = (ate) => contas.reduce((s, c) => s + saldoConta(c, ate), 0);
+  const sIni = somaSaldo(isoFim(pa.ano, pa.mes));
+  const sAtual = ehMesAtual ? somaSaldo(hojeIso) : somaSaldo(fimMes);
+  const sPrev = somaSaldo(fimMes);
 
-  const itemLanc = (x) => {
-    const entrada = sentidoDe(x) === 'entrada';
-    const classe = classePorId(x.classe_id);
-    const conta = S.data.categorias.find((c) => c.id === x.categoria_id);
-    return `<button class="lanc" data-id="${x.id}">
-      ${iconeCat(classe)}
-      <span class="lanc-txt"><b>${esc(x.descricao)}</b><small>${esc(classe?.nome || DESTINOS[x.destino])} · ${esc(conta?.banco || conta?.nome || x.conta || '')}</small></span>
-      <span class="lanc-lado"><span class="lanc-valor ${entrada ? 'pos' : ''}">${entrada ? '+' : '−'} ${fmtBRL(x.valor)}</span><small>${fmtDia(x.data)}</small></span>
-    </button>`;
-  };
   const despesas = t.doMes.filter((x) => x.destino === 'despesa').sort((a, b) => b.data.localeCompare(a.data));
   const receitas = t.doMes.filter((x) => x.destino === 'receita' || x.destino === 'rendimento').sort((a, b) => b.data.localeCompare(a.data));
+  const fatD = fatiasPorCategoria(despesas);
+  const fatR = fatiasPorCategoria(receitas);
+
+  const itemUltima = (x) => {
+    const entrada = sentidoDe(x) === 'entrada';
+    const classe = classePorId(x.classe_id);
+    const conta = contaPorId(x.categoria_id);
+    return `<button class="mf-ult" data-id="${x.id}">
+      ${iconeCat(classe)}
+      <span class="mf-ult-txt"><b title="${esc(x.descricao)}">${esc(x.descricao)}</b><small>${esc(conta?.banco || conta?.nome || x.conta || '')}${x.parcelas ? ` · ${textoParcela(x)}` : ''}</small></span>
+      <span class="mf-ult-lado"><b class="${entrada ? 'pos' : ''}">${fmtBRL(x.valor)}</b><small>${fmtDia(x.data)}</small></span>
+    </button>`;
+  };
+  const roscaMf = (id, titulo, fatias, link, vazio) => {
+    const total = fatias.reduce((s, f) => s + f.v, 0);
+    return `<section class="card mf-rosca-card">
+      <div class="mf-cab"><h2>${titulo}</h2><a class="mf-cab-ic" href="${link}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a></div>
+      ${fatias.length ? `<div class="rosca mf-rosca"><canvas id="${id}"></canvas><div class="rosca-centro"><strong>${fmtBRL(total)}</strong><span>Total</span></div></div>
+        <ul class="mf-leg-cat">${fatias.slice(0, 6).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini')}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`
+        : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${vazio}</span></div>`}
+    </section>`;
+  };
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/mes', `
@@ -2258,133 +2281,173 @@ function renderResumo(main, ano, mes) {
 
     ${blocoPrimeirosPassos()}
 
-    <div class="resumo-topo">
-      <section class="card saldo-card">
-        ${tituloCard(ehMesAtual ? 'Saldo atual' : `Saldo no fim de ${MESES[mes - 1].toLowerCase()}`, 'Soma do dinheiro nas suas contas.', 'carteira')}
-        <div class="saldo-pilha">
-          <a class="sp-linha entrada" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver as receitas"><span class="sp-icone">${ILUSTRA.entrou}</span><span>Receitas do mês</span><b>${fmtBRL(t.receitas)}</b></a>
-          <div class="sp-saldo"><strong class="${cls(t.saldo)}">${grande(t.saldo)}</strong></div>
-          <a class="sp-linha saida" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver as despesas"><span class="sp-icone">${ILUSTRA.saiu}</span><span>Despesas do mês</span><b>${fmtBRL(t.despesas)}</b></a>
+    <div class="mf-grid">
+      <div class="mf-principal">
+        <div class="mf-topo">
+          <a class="card mf-saldo" href="#/contas/${ano}/${mes}" title="Ver as contas">
+            <div class="mf-passo"><span class="mf-bolinha feita">${ICON.check}</span><div><strong>${fmtBRL(sIni)}</strong><span>Inicial</span></div></div>
+            <div class="mf-passo atual"><span class="mf-bolinha"></span><div><strong class="mf-saldo-valor ${sAtual < 0 ? 'neg' : ''}">${fmtBRL(sAtual)}</strong><span>${ehMesAtual ? 'Saldo atual' : `Saldo em ${fmtDia(fimMes)}`}</span></div></div>
+            <div class="mf-passo"><span class="mf-bolinha prev">${ICON.relogio}</span><div><strong>${fmtBRL(sPrev)}</strong><span>Previsto</span></div></div>
+            ${semSaldoInicial.length && contas.length ? `<p class="hint aviso-txt">Falta o saldo inicial de ${semSaldoInicial.length === 1 ? 'uma conta' : `${semSaldoInicial.length} contas`}.</p>` : ''}
+          </a>
+          <section class="card mf-evol">
+            <div class="mf-cab"><div><h2>Evolução das despesas</h2><p class="sub">Últimos 7 dias</p></div><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a></div>
+            <div class="canvas-box mf-evol-box"><canvas id="g-evol7"></canvas></div>
+            <div class="mf-evol-leg"><span class="neg">Gasto diário</span><span class="azul">Acumulado no mês</span></div>
+          </section>
         </div>
-        ${semSaldoInicial.length && contas.length ? `<p class="hint aviso-txt">Falta o saldo inicial de ${semSaldoInicial.length === 1 ? 'uma conta' : `${semSaldoInicial.length} contas`}. <a href="#/contas/${ano}/${mes}">Definir →</a></p>` : ''}
-      </section>
 
-      <section class="visao-geral">
-        <h2 class="secao">Visão geral</h2>
-        <div class="vg-grade">
-          <a class="card vg" href="#/contas/${ano}/${mes}" title="Ver as contas"><span class="vg-icone azul">${ILUSTRA.banco}</span><div><strong>${fmtBRL(t.saldo)}</strong><span>Saldo nas contas</span>${chipVariacao(t.saldo, tAnt.saldo)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-          <a class="card vg" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver as receitas"><span class="vg-icone verde">${ILUSTRA.entrou}</span><div><strong class="pos">${fmtBRL(t.receitas)}</strong><span>Total recebido</span>${chipVariacao(t.receitas, tAnt.receitas)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-          <a class="card vg" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver as despesas"><span class="vg-icone vermelho">${ILUSTRA.saiu}</span><div><strong class="neg">${fmtBRL(t.despesas)}</strong><span>Total gasto</span>${chipVariacao(t.despesas, tAnt.despesas, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-          <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ILUSTRA.balanco}</span><div><strong class="${cls(t.balanco)}">${fmtBRL(t.balanco)}</strong><span>Balanço (recebido − gasto)</span>${chipVariacao(t.balanco, tAnt.balanco)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
-        </div>
-      </section>
-    </div>
+        <section class="visao-geral">
+          <h2 class="secao">Visão geral</h2>
+          <div class="vg-grade">
+            <a class="card vg" href="#/contas/${ano}/${mes}" title="Ver as contas"><span class="vg-icone azul">${ILUSTRA.banco}</span><div><strong>${fmtBRL(t.saldo)}</strong><span>Saldo nas contas</span>${chipVariacao(t.saldo, tAnt.saldo)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver as receitas"><span class="vg-icone verde">${ILUSTRA.entrou}</span><div><strong class="pos">${fmtBRL(t.receitas)}</strong><span>Total recebido</span>${chipVariacao(t.receitas, tAnt.receitas)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver as despesas"><span class="vg-icone vermelho">${ILUSTRA.saiu}</span><div><strong class="neg">${fmtBRL(t.despesas)}</strong><span>Total gasto</span>${chipVariacao(t.despesas, tAnt.despesas, true)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ILUSTRA.balanco}</span><div><strong class="${cls(t.balanco)}">${fmtBRL(t.balanco)}</strong><span>Balanço</span>${chipVariacao(t.balanco, tAnt.balanco)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+          </div>
+        </section>
 
-    ${blocoAvisos(avisosDoMes(ano, mes, t, tAnt))}
+        ${blocoAvisos(avisosDoMes(ano, mes, t, tAnt))}
 
-    <div class="resumo-grid">
-      <div class="coluna">
         <section class="card">
-          ${tituloCard('Resumo por conta', 'O que entrou e saiu de cada conta neste mês.', 'cofre')}
-          ${contas.length ? `<div class="tabela-wrap"><table class="tabela tabela-leve">
-            <thead><tr><th>Conta</th><th>Receitas</th><th>Despesas</th><th>Saldo</th></tr></thead>
-            <tbody>${contas.map((c) => { const m = movimentoConta(c, ano, mes); return `<tr class="clicavel" data-ir="#/contas/${ano}/${mes}/${c.id}">
-              <th><span class="conta-nome">${avatarConta(c)}<span>${esc(c.nome)}<small>${esc(SUBTIPOS[c.subtipo] || 'Conta')}</small></span></span></th>
-              <td class="pos">${fmtBRL(m.receitas)}</td><td>${fmtBRL(m.despesas)}</td>
-              <td><b class="${cls(m.saldoFim)}">${fmtBRL(m.saldoFim)}</b>${m.transfEntrada || m.transfSaida
-                ? `<small class="transf-info" title="Transferências entre as suas contas">⇄ +${fmtNum(m.transfEntrada)} / −${fmtNum(m.transfSaida)}</small>` : ''}</td></tr>`; }).join('')}</tbody>
-            <tfoot><tr><th>Total</th><td>${fmtBRL(contas.reduce((s, c) => s + movimentoConta(c, ano, mes).receitas, 0))}</td>
-              <td>${fmtBRL(contas.reduce((s, c) => s + movimentoConta(c, ano, mes).despesas, 0))}</td><td>${fmtBRL(t.saldo)}</td></tr></tfoot>
-          </table></div>` : '<p class="sub">Nenhuma conta cadastrada. <a href="#/ajustes">Cadastrar contas →</a></p>'}
+          <div class="mf-cab"><h2>Resumo das contas</h2><a class="mf-cab-ic" href="#/contas/${ano}/${mes}" title="Abrir Contas" aria-label="Abrir Contas">${ICON.abrir}</a></div>
+          ${contas.length ? `<div class="mf-lista">
+            ${contas.map((c) => {
+              const atual = ehMesAtual ? saldoConta(c, hojeIso) : saldoConta(c, fimMes);
+              const prev = saldoConta(c, fimMes);
+              return `<a class="mf-item" href="#/contas/${ano}/${mes}/${c.id}">${avatarConta(c)}
+                <span class="mf-item-txt"><b>${esc(c.nome)}</b><small>${esc(SUBTIPOS[c.subtipo] || 'Conta')} · Saldo previsto</small></span>
+                <span class="mf-item-val"><b class="${cls(atual) === 'neg' ? 'neg' : ''}">${fmtBRL(atual)}</b><small>${fmtBRL(prev)}</small></span></a>`;
+            }).join('')}
+            <div class="mf-total"><span><b>Total</b><small>Saldo previsto</small></span><span class="mf-item-val"><b>${fmtBRL(sAtual)}</b><small>${fmtBRL(sPrev)}</small></span></div>
+          </div>` : '<div class="mf-vazio">' + ICON.nuvem + '<b>Nenhuma conta</b><span><a href="#/ajustes">Cadastrar contas →</a></span></div>'}
         </section>
 
         <section class="card">
-          ${tituloCard('Cartões de crédito', 'Fatura de cada cartão que vence neste mês.', 'cartoes')}
-          ${cartoes.length ? `<div class="tabela-wrap"><table class="tabela tabela-leve">
-            <thead><tr><th>Cartão</th><th>Fecha · vence</th><th>Fatura</th><th>Limite livre</th></tr></thead>
-            <tbody>${cartoes.map((c) => {
+          <div class="mf-cab"><h2>Cartões de crédito</h2><a class="mf-cab-ic" href="#/cartoes/${ano}/${mes}" title="Abrir Cartões" aria-label="Abrir Cartões">${ICON.abrir}</a></div>
+          ${cartoes.length ? `<div class="mf-lista">
+            ${cartoes.map((c) => {
               const f = faturaDoMes(c, ano, mes);
-              const fat = valorFatura(c, ano, mes, l);
-              const lim = limiteCartao(c);
-              const dia = (d) => (d ? `${pad2(d)}/${pad2(mes)}` : '—');
-              return `<tr class="clicavel" data-ir="#/cartoes/${ano}/${mes}/${c.id}" data-cartao-ir="${c.id}">
-                <th><span class="conta-nome">${avatarConta(c)}<span>${esc(c.banco || c.nome)}<small>${esc(c.banco ? c.nome : '')}${c.titular ? ` · ${esc(c.titular)}` : ''}</small></span></span></th>
-                <td>${f ? fmtDia(f.fim) : dia(c.dia_fechamento)} · ${f ? fmtDia(f.venc) : dia(c.dia_vencimento)}</td>
-                <td><b>${fmtBRL(fat ?? 0)}</b>${f ? `<small class="tag ${STATUS_FATURA[f.status].cls}">${STATUS_FATURA[f.status].nome}</small>` : delta(fat, lAnt.desp[c.id], 'vs mês ant.', true)}</td>
-                <td>${lim ? fmtBRL(lim.disponivel) : c.limite ? fmtBRL(Number(c.limite) - (fat ?? 0)) : '—'}</td></tr>`;
-            }).join('')}</tbody>
-            <tfoot><tr><th>Total</th><td></td><td>${fmtBRL(cartoes.reduce((s, c) => s + (valorFatura(c, ano, mes, l) ?? 0), 0))}</td><td></td></tr></tfoot>
-          </table></div>` : `<div class="vazio-cartao"><p class="sub">Esta conta ainda não tem nenhum cartão de crédito cadastrado.</p>
+              const prox = proxFatura(c, ano, mes);
+              const st = f ? STATUS_FATURA[f.status] : null;
+              const ok = f && (f.status === 'paga' || f.status === 'vazia');
+              return `<a class="mf-item" href="#/cartoes/${ano}/${mes}/${c.id}">${avatarConta(c)}
+                <span class="mf-item-txt"><b>${esc(c.banco || c.nome)}${c.banco && c.nome ? ` <span class="sub">${esc(c.nome)}</span>` : ''}</b><small>Fechamento</small><small>Próxima</small></span>
+                <span class="mf-item-val"><b>${fmtBRL(f ? f.total : 0)} ${f ? `<i class="mf-st ${ok ? 'ok' : f.status === 'vencida' ? 'ruim' : ''}" title="${st.nome}">${ok ? ICON.check : ''}</i>` : ''}</b>
+                  <small class="${f?.status === 'vencida' ? 'neg' : ''}">${f ? `${fmtDia(f.fim)}, ${DIAS[new Date(f.fim + 'T12:00').getDay()]}` : '—'}</small><small>${prox !== null ? fmtBRL(prox) : '—'}</small></span></a>`;
+            }).join('')}
+            <div class="mf-total"><span><b>Total</b><small>Próxima</small></span><span class="mf-item-val"><b>${fmtBRL(cartoes.reduce((s, c) => s + (faturaDoMes(c, ano, mes)?.total || 0), 0))}</b><small>${fmtBRL(cartoes.reduce((s, c) => s + (proxFatura(c, ano, mes) || 0), 0))}</small></span></div>
+          </div>` : `<div class="vazio-cartao"><p class="sub">Esta conta ainda não tem nenhum cartão de crédito cadastrado.</p>
             <a class="btn primario" href="#/ajustes">${ICON.cartao}<span>Cadastrar um cartão</span></a></div>`}
         </section>
       </div>
 
-      <div class="coluna">
+      <aside class="mf-lateral">
         <section class="card">
-          ${tituloCard('Despesas do mês', `${despesas.length} ${despesas.length === 1 ? 'despesa' : 'despesas'} · ${fmtBRL(t.despesas)}`)}
-          ${despesas.length ? despesas.slice(0, 6).map(itemLanc).join('') : '<p class="sub">Nenhuma despesa lançada.</p>'}
-          ${despesas.length ? `<a class="ver-todas" href="#/lancamentos/${ano}/${mes}/despesas">Ver todas as despesas →</a>` : ''}
+          <div class="mf-cab"><h2>Últimas despesas</h2><a class="mf-cab-ic" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver todas" aria-label="Ver todas as despesas">${ICON.abrir}</a></div>
+          ${despesas.length ? despesas.slice(0, 5).map(itemUltima).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma despesa neste mês</span></div>`}
         </section>
         <section class="card">
-          ${tituloCard('Receitas do mês', `${receitas.length} ${receitas.length === 1 ? 'receita' : 'receitas'} · ${fmtBRL(t.receitas)}`)}
-          ${receitas.length ? receitas.slice(0, 6).map(itemLanc).join('') : '<p class="sub">Nenhuma receita lançada.</p>'}
-          ${receitas.length ? `<a class="ver-todas" href="#/lancamentos/${ano}/${mes}/receitas">Ver todas as receitas →</a>` : ''}
+          <div class="mf-cab"><h2>Últimas receitas</h2><a class="mf-cab-ic" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver todas" aria-label="Ver todas as receitas">${ICON.abrir}</a></div>
+          ${receitas.length ? receitas.slice(0, 5).map(itemUltima).join('') : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma receita neste mês</span></div>`}
         </section>
-      </div>
+        ${roscaMf('g-rd', 'Despesas por categoria', fatD, `#/graficos/${ano}/${mes}`, 'Nenhuma despesa neste mês')}
+        ${roscaMf('g-rr', 'Receitas por categoria', fatR, `#/graficos/${ano}/${mes}/receitas`, 'Nenhuma receita neste mês')}
+      </aside>
     </div>`;
 
-  main.querySelectorAll('tr[data-ir]').forEach((tr) => tr.addEventListener('click', () => {
-    if (tr.dataset.cartaoIr) S.cartaoSel = tr.dataset.cartaoIr;
-    location.hash = tr.dataset.ir;
-  }));
-  main.querySelectorAll('.lanc[data-id]').forEach((b) => b.addEventListener('click', () => {
+  main.querySelectorAll('.mf-ult[data-id]').forEach((b) => b.addEventListener('click', () => {
     abrirLancamento(S.data.lancamentos.find((x) => x.id === b.dataset.id), { ano, mes });
   }));
+  main.querySelectorAll('a.mf-item[href*="/cartoes/"]').forEach((a) => a.addEventListener('click', () => { S.cartaoSel = a.href.split('/').pop(); }));
+  if (!window.Chart) return;
+
+  // Evolução das despesas: barras do gasto de cada dia + linha do acumulado do mês
+  const ultimoDia = ehMesAtual ? new Date(`${hojeIso}T12:00`) : new Date(`${fimMes}T12:00`);
+  const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(ultimoDia); d.setDate(d.getDate() - 6 + i); return isoDe(d); });
+  const gastoDia = (iso) => S.data.lancamentos.filter((x) => x.destino === 'despesa' && x.data === iso).reduce((s, x) => s + x.valor, 0);
+  const acumulado = (iso) => S.data.lancamentos.filter((x) => x.destino === 'despesa' && x.data.slice(0, 7) === iso.slice(0, 7) && x.data <= iso).reduce((s, x) => s + x.valor, 0);
+  const muted = cssVar('--muted'), borda = cssVar('--border');
+  const el = main.querySelector('#g-evol7');
+  if (el) S.charts.push(new Chart(el, {
+    data: {
+      labels: dias.map(fmtDia),
+      datasets: [
+        { type: 'bar', label: 'Gasto no dia', data: dias.map(gastoDia), backgroundColor: cssVar('--c-despesa'), borderRadius: 6, maxBarThickness: 22, yAxisID: 'y' },
+        { type: 'line', label: 'Acumulado no mês', data: dias.map(acumulado), borderColor: '#60a5fa', backgroundColor: '#60a5fa', borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtBRL(c.parsed.y)}` } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: muted } },
+        y: { position: 'left', grid: { color: borda }, border: { display: false }, ticks: { color: cssVar('--c-despesa'), callback: (v) => `R$ ${v.toLocaleString('pt-BR')}` } },
+        y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', callback: (v) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${v}`) } },
+      },
+    },
+  }));
+  const rosca = (id, fatias) => {
+    const c = main.querySelector('#' + id);
+    if (!c) return;
+    S.charts.push(new Chart(c, {
+      type: 'doughnut',
+      data: { labels: fatias.map((f) => f.nome), datasets: [{ data: fatias.map((f) => f.v), backgroundColor: fatias.map((f) => f.cor), borderWidth: 2, borderColor: cssVar('--surface'), hoverOffset: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => `${x.label}: ${fmtBRL(x.parsed)}` } } } },
+    }));
+  };
+  rosca('g-rd', fatD);
+  rosca('g-rr', fatR);
+}
+
+/** Valor da próxima fatura (a do mês seguinte), para mostrar "Próxima" como no Minhas Finanças. */
+function proxFatura(c, ano, mes) {
+  const d = new Date(ano, mes, 1);
+  const f = faturaDoMes(c, d.getFullYear(), d.getMonth() + 1);
+  return f ? f.total : null;
 }
 
 /* =============================================================== contas */
 function renderContas(main, ano, mes) {
   const contas = contasBancarias();
-  const movs = contas.map((c) => ({ c, m: movimentoConta(c, ano, mes) }));
-  const soma = (k) => movs.reduce((s, x) => s + x.m[k], 0);
+  const hojeIso = isoHoje();
+  const ehMesAtual = hojeIso.startsWith(`${ano}-${pad2(mes)}`);
+  const fimMes = isoFim(ano, mes);
   const pa = anterior(ano, mes);
-  const totalAnt = contas.reduce((s, c) => s + saldoConta(c, isoFim(pa.ano, pa.mes)), 0);
+  // Como no Minhas Finanças: saldo no início do mês, saldo de hoje e o previsto para o fim do mês
+  const linhas = contas.map((c) => ({ c, m: movimentoConta(c, ano, mes), ini: saldoConta(c, isoFim(pa.ano, pa.mes)), atual: saldoConta(c, ehMesAtual ? hojeIso : fimMes), prev: saldoConta(c, fimMes) }));
+  const soma = (f) => linhas.reduce((s, x) => s + f(x), 0);
+  const recEf = soma((x) => x.m.receitas), despEf = soma((x) => x.m.despesas);
 
   main.innerHTML = `
-    ${cabecalhoMes(ano, mes, '#/contas', `<a class="btn" href="#/ajustes">${ICON.mais}<span>Nova conta</span></a>`)}
-
-    <section class="card resumo-cartoes">
-      ${tituloCard('Dinheiro nas contas', `Saldo no fim de ${MESES[mes - 1].toLowerCase()}, somando todas as contas (cartões de crédito não entram).`, 'cofre')}
-      <div class="resumo-cartoes-nums">
-        <div><span>Saldo total</span><strong class="${cls(soma('saldoFim'))}">${grande(soma('saldoFim'))}</strong>${chipVariacao(soma('saldoFim'), totalAnt)}</div>
-        <div><span>Entrou no mês</span><strong class="pos">${grande(soma('receitas'))}</strong></div>
-        <div><span>Saiu no mês</span><strong>${grande(soma('despesas'))}</strong></div>
-      </div>
-    </section>
-
-    ${!contas.length ? `<section class="card vazio"><h2>Nenhuma conta cadastrada</h2><p>Cadastre a conta corrente, a conta da empresa, a de investimento…</p>
-      <div class="acoes"><a class="btn primario" href="#/ajustes">Cadastrar contas</a></div></section>` : `
-    <section class="card">
-      ${tituloCard('Contas', 'Toque numa conta para ajustar o tipo e o saldo inicial.')}
-      <div class="tabela-wrap"><table class="tabela tabela-leve">
-        <thead><tr><th>Conta</th><th>Saldo no início</th><th>Receitas</th><th>Despesas</th><th>Transf. recebidas</th><th>Transf. enviadas</th><th>Saldo no fim</th></tr></thead>
-        <tbody>${movs.map(({ c, m }) => `<tr class="clicavel" data-conta="${c.id}" tabindex="0">
-          <th><span class="conta-nome">${avatarConta(c)}<span>${esc(c.nome)}<small>${esc(SUBTIPOS[c.subtipo] || 'Conta')}${c.saldo_inicial === null || c.saldo_inicial === undefined ? ' · <span class="aviso-txt">sem saldo inicial</span>' : ''}</small></span></span></th>
-          <td>${fmtBRL(m.saldoInicio)}</td>
-          <td class="pos">${fmtBRL(m.receitas)}</td><td>${fmtBRL(m.despesas)}</td>
-          <td>${fmtBRL(m.transfEntrada)}</td><td>${fmtBRL(m.transfSaida)}</td>
-          <td><b class="${cls(m.saldoFim)}">${fmtBRL(m.saldoFim)}</b></td></tr>`).join('')}</tbody>
-        <tfoot><tr><th>Total</th><td>${fmtBRL(soma('saldoInicio'))}</td><td>${fmtBRL(soma('receitas'))}</td><td>${fmtBRL(soma('despesas'))}</td>
-          <td>${fmtBRL(soma('transfEntrada'))}</td><td>${fmtBRL(soma('transfSaida'))}</td><td>${fmtBRL(soma('saldoFim'))}</td></tr></tfoot>
+    ${cabecalhoMes(ano, mes, '#/contas', `<a class="btn primario" href="#/ajustes">${ICON.mais}<span>Nova conta</span></a>`)}
+    ${!contas.length ? `<section class="card"><div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Cadastre a conta corrente, a conta da empresa, a de investimento…</span>
+      <a class="btn primario" href="#/ajustes">Cadastrar contas</a></div></section>` : `
+    <section class="card mf-tabela-card">
+      <div class="tabela-wrap"><table class="tabela mf-tabela">
+        <thead><tr><th>Descrição</th><th class="num">Saldo inicial</th><th class="num">Saldo</th><th class="num">Previsto</th><th class="acoes-col">Ações</th></tr></thead>
+        <tbody>${linhas.map(({ c, ini, atual, prev }) => `<tr class="clicavel" data-conta="${c.id}" tabindex="0">
+          <td><span class="conta-nome">${avatarConta(c)}<span>${esc(c.nome)}<small>${esc(c.banco ? `${c.banco} · ` : '')}${esc(SUBTIPOS[c.subtipo] || 'Conta')}${c.saldo_inicial === null || c.saldo_inicial === undefined ? ' · <span class="aviso-txt">sem saldo inicial</span>' : ''}</small></span></span></td>
+          <td class="num sub">${fmtBRL(ini)}</td>
+          <td class="num"><b class="${atual < 0 ? 'neg' : ''}">${fmtBRL(atual)}</b></td>
+          <td class="num sub">${fmtBRL(prev)}</td>
+          <td class="acoes-col"><button type="button" class="mf-ic" data-ajustar="${c.id}" title="Ajustar tipo e saldo inicial" aria-label="Ajustar ${esc(c.nome)}">${ICON.pontos}</button></td></tr>`).join('')}</tbody>
       </table></div>
-      <p class="hint">Transferências entre as suas contas tiram de uma e colocam na outra, sem contar como receita nem despesa.</p>
-    </section>`}`;
+      <p class="hint">Clique numa conta para ver o extrato dela. Transferências entre as suas contas não contam como receita nem despesa.</p>
+    </section>
+    <div class="mf-rodape">
+      <span><i class="ponto pos"></i> Receitas: <b>${fmtBRL(recEf)}</b></span>
+      <span><i class="ponto neg"></i> Despesas: <b>${fmtBRL(despEf)}</b></span>
+      <span><i class="ponto azul"></i> Saldo: <b>${fmtBRL(soma((x) => x.atual))}</b></span>
+      <span class="total">${ICON.relogio} Previsto: <b>${fmtBRL(soma((x) => x.prev))}</b></span>
+    </div>`}`;
 
   main.querySelectorAll('tr[data-conta]').forEach((tr) => {
     const abrir = () => { location.hash = `#/contas/${ano}/${mes}/${tr.dataset.conta}`; };
-    tr.addEventListener('click', abrir);
-    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrir(); });
+    tr.addEventListener('click', (e) => { if (!e.target.closest('button')) abrir(); });
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tr) abrir(); });
   });
+  main.querySelectorAll('[data-ajustar]').forEach((b) => b.addEventListener('click', () => abrirConta(contaPorId(b.dataset.ajustar))));
 }
 
 /** Ajustar uma conta: tipo e saldo inicial (contas) ou limite e datas da fatura (cartões). */
@@ -2594,9 +2657,57 @@ function barraLimite(lim) {
   </div>`;
 }
 
+/* Cartões no estilo do Minhas Finanças: um quadro por cartão com limite, em aberto,
+   barra de uso, fechamento/vencimento e a situação da fatura; rodapé com os totais. */
+function renderCartoesMF(main, ano, mes) {
+  const cartoes = cartoesCredito();
+  const nomeMes = MESES[mes - 1].toLowerCase();
+  const dataCurta = (iso) => `${iso.slice(8, 10)}/${MESES_CURTO[Number(iso.slice(5, 7)) - 1].toUpperCase()}.`;
+  const faturas = cartoes.map((c) => ({ c, f: faturaDoMes(c, ano, mes), lim: limiteCartao(c) }));
+  const pagas = faturas.filter((x) => x.f && x.f.status === 'paga').reduce((s, x) => s + x.f.total, 0);
+  const total = faturas.reduce((s, x) => s + (x.f?.total || 0), 0);
+  const tile = ({ c, f, lim }) => {
+    const limite = Number(c.limite) || 0;
+    const emAberto = lim ? lim.usado : f ? f.total : 0;
+    const disp = limite ? limite - emAberto : null;
+    const pct = limite ? Math.min(100, Math.round((emAberto / limite) * 100)) : 0;
+    const st = f ? f.status : null;
+    const tag = { paga: ['ok', `${ICON.check} Paga`], fechada: ['ruim', `${ICON.cadeado} Fechada`], vencida: ['ruim', `${ICON.pendente} Não paga`], aberta: ['', 'Aberta'], vazia: ['', 'Sem compras'] }[st] || ['', ''];
+    return `<article class="card mf-cartao" data-cartao="${c.id}" tabindex="0" role="link" aria-label="Abrir ${esc(c.banco || c.nome)}">
+      <header class="mf-cartao-cab">${avatarConta(c)}
+        <div class="mf-cartao-nome"><b>${esc(c.banco || c.nome)}${c.banco && c.nome ? ` ${esc(c.nome)}` : ''}</b><small>${c.titular ? esc(c.titular) : 'Cartão de crédito'}</small></div>
+        <div class="mf-cartao-acoes">
+          <button type="button" class="mf-ic" data-novo="${c.id}" title="Nova despesa neste cartão" aria-label="Nova despesa neste cartão">${ICON.mais}</button>
+          <button type="button" class="mf-ic" data-editar="${c.id}" title="Limite e datas" aria-label="Limite e datas">${ICON.pontos}</button>
+        </div>
+      </header>
+      <div class="mf-tres"><div><small>Limite</small><b>${limite ? fmtBRL(limite) : '—'}</b></div><div><small>Em aberto</small><b>${fmtBRL(emAberto)}</b></div><div><small>Limite disp.</small><b>${disp !== null ? fmtBRL(disp) : '—'}</b></div></div>
+      <div class="mf-uso"><span style="width:${pct}%" class="${pct > 90 ? 'alto' : pct > 70 ? 'medio' : ''}"></span></div>
+      <div class="mf-uso-pct">${limite ? `${pct}%` : 'Sem limite informado'}</div>
+      <div class="mf-tres mf-tres-b"><div><small>Fatura de</small><b>${nomeMes}</b></div><div><small>Fechamento</small><b>${f ? dataCurta(f.fim) : c.dia_fechamento ? `dia ${c.dia_fechamento}` : '—'}</b></div><div><small>Vencimento</small><b>${f ? dataCurta(f.venc) : c.dia_vencimento ? `dia ${c.dia_vencimento}` : '—'}</b></div></div>
+      <div class="mf-fatura"><span>${st === 'paga' ? 'Fatura paga' : 'Fatura'}</span><strong class="${st === 'paga' ? 'pos' : ''}">${st === 'paga' ? `<i class="mf-st ok">${ICON.check}</i> ` : ''}${fmtBRL(f ? f.total : 0)}</strong></div>
+      <div class="mf-cartao-pe">${tag[1] ? `<span class="mf-tag ${tag[0]}">${tag[1]}</span>` : ''}${!f ? '<span class="sub">Informe fechamento e vencimento</span>' : `<span class="sub">compras de ${fmtDia(f.ini)} a ${fmtDia(f.fim)}</span>`}</div>
+    </article>`;
+  };
+  main.innerHTML = `
+    ${cabecalhoMes(ano, mes, '#/cartoes', `<button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar fatura</span></button>`)}
+    ${cartoes.length ? `<div class="mf-cartoes">${faturas.map(tile).join('')}</div>
+      <div class="mf-rodape"><span>${ICON.check} Pagas: <b>${fmtBRL(pagas)}</b></span><span>${ICON.relogio} Pendentes: <b>${fmtBRL(total - pagas)}</b></span>
+        <span class="total">Total faturas: <b>${fmtBRL(total)}</b></span></div>`
+      : `<section class="card"><div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhum cartão de crédito cadastrado.</span><a class="btn primario" href="#/ajustes">Cadastrar um cartão</a></div></section>`}`;
+  main.querySelectorAll('[data-cartao]').forEach((el) => {
+    const abrir = () => { S.cartaoSel = el.dataset.cartao; location.hash = `#/cartoes/${ano}/${mes}/${el.dataset.cartao}`; };
+    el.addEventListener('click', (e) => { if (!e.target.closest('button')) abrir(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) abrir(); });
+  });
+  main.querySelectorAll('[data-novo]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano, mes }, { destino: 'despesa', categoria_id: b.dataset.novo })));
+  main.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirConta(contaPorId(b.dataset.editar))));
+}
+
 function renderCartoes(main, ano, mes) {
   const todas = cats();
   const controle = ehControle();
+  if (controle) return renderCartoesMF(main, ano, mes);
   const acoes = controle
     ? `<button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`
     : `<button class="btn primario" data-a="editar">${ICON.editar}<span>Lançar / editar mês</span></button>`;
@@ -2754,7 +2865,7 @@ function fatiasPorCategoria(lancs) {
   for (const l of lancs) {
     const c = raizClasse(classePorId(l.classe_id));
     const k = c?.id || '';
-    const x = m.get(k) || { nome: c?.nome || 'Sem categoria', cor: c?.cor || '#cbd5e1', v: 0 };
+    const x = m.get(k) || { c, nome: c?.nome || 'Sem categoria', cor: c?.cor || '#cbd5e1', v: 0 };
     x.v += l.valor;
     m.set(k, x);
   }
@@ -4817,11 +4928,18 @@ const ICON = {
   calendario: svg('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><circle cx="8" cy="14" r="1"/><circle cx="12" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>'),
   lista: svg('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>'),
   upload: svg('<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'),
+  cadeado: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
   ajuda: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>'),
   trocar: svg('<path d="M17 3l4 4-4 4"/><path d="M21 7H9"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h12"/>'),
   sair: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
   check: svg('<path d="M20 6 9 17l-5-5"/>'),
   fechar: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+  abrir: svg('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  relogio: svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/>'),
+  nuvem: '<svg class="ic-nuvem" viewBox="0 0 64 48" aria-hidden="true"><circle cx="34" cy="24" r="20" fill="currentColor" opacity=".35"/><path d="M14 30a7 7 0 0 1 7-7 9 9 0 0 1 17 1 6 6 0 0 1 1 12H16a6 6 0 0 1-2-6z" fill="currentColor" opacity=".7"/></svg>',
+  pendente: svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4"/><path d="M12 16h.01"/>'),
+  lapis: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  pontos: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
 };
 
 boot();
