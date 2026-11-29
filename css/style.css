@@ -1954,3 +1954,6 @@ button.mf-cab-ic:hover { background: var(--surface-2); }
 .modelo-real small { font-size: .72rem; text-align: center; line-height: 1.2; }
 .mais-modelos { margin-top: .5rem; }
 .mais-modelos summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-bottom: .4rem; }
+dialog.mf-modelo-dlg { width: min(620px, calc(100vw - 24px)); }
+.mf-modelo-previa { display: flex; justify-content: center; margin-bottom: .6rem; }
+.mf-modelo-previa .cartao-vis { max-width: 320px; }

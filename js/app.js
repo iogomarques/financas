@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128204601';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128204601';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128204601';
-import { lerPlanilha } from './importer.js?v=20261128204601';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128204601';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128204601';
-import { ILUSTRA } from './ilustra.js?v=20261128204601';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261128210716';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128210716';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128210716';
+import { lerPlanilha } from './importer.js?v=20261128210716';
+import { lerExtrato, normDesc } from './extrato.js?v=20261128210716';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128210716';
+import { ILUSTRA } from './ilustra.js?v=20261128210716';
 
 const app = document.getElementById('app');
 const S = {
@@ -2797,6 +2797,60 @@ function renderContas(main, ano, mes) {
   main.querySelectorAll('[data-ajustar]').forEach((b) => b.addEventListener('click', () => abrirConta(contaPorId(b.dataset.ajustar))));
 }
 
+/** Opções de modelo do cartão: os cartões de verdade do banco primeiro, depois os de outros bancos,
+   os desenhados e as cores. `sel` é o modelo marcado. Usado em Ajustes e na janela "Modelo do cartão". */
+function seletorModelos(cat, sel = estiloDe(cat)) {
+  const b = bancoDe(cat);
+  const doBanco = Object.entries(ESTILOS).filter(([, e]) => e.real && b && e.banco === b.id);
+  const outros = Object.entries(ESTILOS).filter(([, e]) => e.real && !(b && e.banco === b.id));
+  const botao = ([k, e]) => `<button type="button" class="modelo-real ${sel === k ? 'ativo' : ''}" data-estilo="${k}" aria-pressed="${sel === k}" title="${e.nome}">
+    <span class="mini-cartao ${e.logoBranco ? 'logo-branco' : ''}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}">${marcaBanco(e.banco, 'mini')}</span><small>${e.nome}</small></button>`;
+  const cor = ([k, e]) => `<button type="button" class="cor-op ${e.modelo ? 'modelo' : ''} ${sel === k ? 'ativo' : ''}" data-estilo="${k}" style="--cv-bg:${e.bg}" title="${e.nome}" aria-label="${e.nome}" aria-pressed="${sel === k}"></button>`;
+  return `<div class="campo"><span>${doBanco.length ? `Cartões ${esc(cat.banco || '')}` : 'Cartões dos bancos'}</span>
+      <div class="modelos-reais">${(doBanco.length ? doBanco : outros).map(botao).join('')}</div>
+      ${doBanco.length ? `<details class="mais-modelos"><summary>Cartões de outros bancos</summary><div class="modelos-reais">${outros.map(botao).join('')}</div></details>` : ''}
+    </div>
+    <div class="campo"><span>Modelo desenhado</span><div class="cores modelos">${Object.entries(ESTILOS).filter(([, e]) => e.modelo && !e.real).map(cor).join('')}</div></div>
+    <div class="campo"><span>Ou só uma cor</span><div class="cores">${Object.entries(ESTILOS).filter(([, e]) => !e.modelo).map(cor).join('')}</div></div>`;
+}
+
+/** Janela "Modelo do cartão": escolhe o modelo vendo o cartão mudar na hora; salva ao confirmar. */
+function abrirModeloCartao(cat) {
+  let escolhido = estiloDe(cat);
+  const dlg = document.createElement('dialog');
+  dlg.className = 'editor mf-modelo-dlg';
+  const desenhar = () => {
+    dlg.innerHTML = `<form>
+      <header><h2>Modelo do cartão</h2></header>
+      <div class="corpo">
+        <div class="mf-modelo-previa">${cartaoVisual({ ...cat, estilo: escolhido }, { valor: 1234.56, rotulo: 'Exemplo', classe: 'previa' })}</div>
+        <label class="campo"><span>Banco (define o logo e os cartões sugeridos)</span><input name="banco" maxlength="40" placeholder="Ex.: Santander, Nubank, Itaú" value="${esc(cat.banco || '')}"></label>
+        ${seletorModelos(cat, escolhido)}
+      </div>
+      <footer><span></span><div class="direita"><button type="button" class="btn" data-a="cancelar">Cancelar</button><button type="submit" class="btn primario">Salvar</button></div></footer>
+    </form>`;
+    const form = dlg.querySelector('form');
+    dlg.querySelectorAll('[data-estilo]').forEach((b) => b.addEventListener('click', () => { escolhido = b.dataset.estilo; desenhar(); }));
+    form.banco.addEventListener('change', () => { cat = { ...cat, banco: form.banco.value.trim() || null }; desenhar(); });
+    dlg.querySelector('[data-a="cancelar"]').addEventListener('click', () => { dlg.close(); dlg.remove(); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const original = S.data.categorias.find((c) => c.id === cat.id);
+        const salvo = await S.store.saveCategoria({ ...original, banco: form.banco.value.trim() || null, estilo: escolhido });
+        Object.assign(original, salvo);
+        dlg.close(); dlg.remove();
+        toast('Modelo do cartão salvo.');
+        render();
+      } catch (ex) { toast(ex.message, 'erro'); }
+    });
+  };
+  document.body.appendChild(dlg);
+  desenhar();
+  dlg.addEventListener('cancel', () => dlg.remove());
+  dlg.showModal();
+}
+
 /** Ajustar uma conta: tipo e saldo inicial (contas) ou limite e datas da fatura (cartões). */
 function abrirConta(cat) {
   const credito = cat.tipo === 'credito';
@@ -2943,7 +2997,7 @@ function cartaoReal(cat, k, e, { valor, rotulo, classe, atributos }) {
   const letreiro = e.letreiro ? `<span class="cv-letreiro" aria-hidden="true">${e.letreiro.split(' ').map((p) => `<span>${p}</span>`).join('')}</span>` : '';
   return `<div class="cartao-vis real modelo-${k} ${e.logoBranco ? 'logo-branco' : ''} ${classe}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}" ${atributos} title="${e.nome}">
     ${letreiro}
-    <div class="cv-topo"><span class="cv-marca-banco">${marcaBanco(e.banco)}${e.produto ? `<b class="cv-produto">${e.produto}</b>` : ''}</span><span class="cv-tipo">Crédito</span></div>
+    <div class="cv-topo"><span class="cv-marca-banco">${marcaBanco(e.banco)}${e.produto ? `<b class="cv-produto">${e.produto}</b>` : ''}</span><span class="cv-tipo">${cat.tipo === 'credito' ? 'Crédito' : 'Débito'}</span></div>
     <div class="cv-meio">${e.chip === 'prata' ? CHIP_PRATA : CHIP}${SEM_CONTATO}</div>
     <div class="cv-pe">
       <div class="cv-dono"><small>${esc(cat.nome || '')}</small><span>${esc(cat.titular || '')}</span></div>
@@ -3112,7 +3166,7 @@ function tileCartao({ c, f, lim }, ano, mes, { detalhe = false } = {}) {
         <div class="mf-cartao-nome"><b>${esc(c.banco || c.nome)}${c.banco && c.nome ? ` ${esc(c.nome)}` : ''}</b><small>${c.titular ? esc(c.titular) : 'Cartão de crédito'}</small></div>
         <div class="mf-cartao-acoes">
           <button type="button" class="mf-ic" data-novo="${c.id}" title="Nova despesa neste cartão" aria-label="Nova despesa neste cartão">${ICON.mais}</button>
-          <button type="button" class="mf-ic" data-editar="${c.id}" title="Limite e datas" aria-label="Limite e datas">${ICON.pontos}</button>
+          <button type="button" class="mf-ic" data-modelo="${c.id}" title="Modelo do cartão" aria-label="Modelo do cartão">${mi('palette')}</button><button type="button" class="mf-ic" data-editar="${c.id}" title="Limite e datas" aria-label="Limite e datas">${ICON.pontos}</button>
         </div>
       </header>
       <div class="mf-tres"><div><small>Limite</small><b>${limite ? fmtBRL(limite) : '—'}</b></div><div><small>Em aberto</small><b>${fmtBRL(emAberto)}</b></div><div><small>Limite disp.</small><b>${disp !== null ? fmtBRL(disp) : '—'}</b></div></div>
@@ -3146,6 +3200,7 @@ function renderCartoesMF(main, ano, mes) {
   });
   main.querySelectorAll('[data-novo]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano, mes }, { destino: 'despesa', categoria_id: b.dataset.novo })));
   main.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirConta(contaPorId(b.dataset.editar))));
+  main.querySelectorAll('[data-modelo]').forEach((b) => b.addEventListener('click', () => abrirModeloCartao(contaPorId(b.dataset.modelo))));
   main.querySelector('[data-a="faturas-atuais"]')?.addEventListener('change', (e) => { S.faturasAtuais = e.target.checked; render(); });
 }
 
@@ -3247,7 +3302,7 @@ function renderCartoes(main, ano, mes) {
             <div><dt>Maior do ano</dt><dd>${maior ? `${fmtBRL(maior.v)}<small>${MESES[maior.mes - 1]}</small>` : '—'}</dd></div>
             <div class="destaque"><dt>Total em ${ano}</dt><dd>${fmtBRL(totalAno)}</dd></div>
           </dl>
-          ${controle ? `<div class="acoes"><button class="btn" data-a="editar-cartao">${ICON.editar}<span>Limite e datas</span></button></div>` : ''}
+          <div class="acoes"><button class="btn" data-a="modelo-cartao">${mi('palette')}<span>Modelo do cartão</span></button>${controle ? `<button class="btn" data-a="editar-cartao">${ICON.editar}<span>Limite e datas</span></button>` : ''}</div>
         </div>
       </div>
       <h3 class="sub-secao">Últimos 12 meses</h3>
@@ -3267,6 +3322,7 @@ function renderCartoes(main, ano, mes) {
   });
   main.querySelectorAll('[data-a="editar"]').forEach((b) => b.addEventListener('click', () => abrirEditor(ano, mes)));
   main.querySelectorAll('[data-a="editar-cartao"]').forEach((b) => b.addEventListener('click', () => abrirConta(sel)));
+  main.querySelectorAll('[data-a="modelo-cartao"]').forEach((b) => b.addEventListener('click', () => abrirModeloCartao(sel)));
   main.querySelectorAll('.detalhe-cartao .lanc').forEach((b) => b.addEventListener('click', () => {
     abrirLancamento(S.data.lancamentos.find((x) => x.id === b.dataset.id), { ano, mes });
   }));
@@ -4244,7 +4300,7 @@ function renderCartao(main, ano, mes, id) {
     <div class="mf-detalhe">
       <div class="mf-det-esq">
         ${tileCartao({ c: cat, f: fat, lim }, ano, mes, { detalhe: true })}
-        ${atalhos([['ajustar', 'tune', 'Ajustar'], ['faturas', 'receipt_long', 'Faturas'], ['evolucao', 'monitoring', 'Evolução'], ['', 'pie_chart', 'Analisar', `#/graficos/${ano}/${mes}/despesas`]])}
+        ${atalhos([['ajustar', 'tune', 'Ajustar'], ['modelo', 'palette', 'Modelo'], ['faturas', 'receipt_long', 'Faturas'], ['evolucao', 'monitoring', 'Evolução']])}
         <section class="card">
           <div class="mf-cab"><div><h2>Ranking categorias</h2><p class="sub">Fatura de ${MESES[mes - 1].toLowerCase()}</p></div></div>
           ${blocoRanking(compras, 'Nenhuma compra nesta fatura.')}
@@ -4279,9 +4335,10 @@ function renderCartao(main, ano, mes, id) {
       </section>
     </div>`;
 
-  const acoes = { ajustar: () => abrirConta(cat), faturas: () => abrirHistoricoFaturas(cat, ano, mes), evolucao: () => abrirEvolucao(cat, ano, mes) };
+  const acoes = { ajustar: () => abrirConta(cat), modelo: () => abrirModeloCartao(cat), faturas: () => abrirHistoricoFaturas(cat, ano, mes), evolucao: () => abrirEvolucao(cat, ano, mes) };
   main.querySelectorAll('[data-atalho]').forEach((b) => b.addEventListener('click', () => acoes[b.dataset.atalho]?.()));
   main.querySelectorAll('[data-novo]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano, mes }, { destino: 'despesa', categoria_id: id })));
+  main.querySelectorAll('[data-modelo]').forEach((b) => b.addEventListener('click', () => abrirModeloCartao(cat)));
   main.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => abrirConta(cat)));
   main.querySelectorAll('[data-fatura]').forEach((el) => {
     el.addEventListener('click', () => abrirFatura(cat, ano, mes));
@@ -5466,25 +5523,7 @@ function renderAjustes(main) {
                 <div class="aparencia-campos">
                   <label class="campo"><span>Banco / nome no cartão</span><input name="banco" maxlength="40" placeholder="Ex.: Mercado Pago, Santander" value="${esc(cat.banco || '')}"></label>
                   <label class="campo"><span>Titular</span><input name="titular" maxlength="40" placeholder="Ex.: Iogo, Ivoney" value="${esc(cat.titular || '')}"></label>
-                  ${cat.tipo === 'credito' ? (() => {
-                    const b = bancoDe(cat);
-                    const doBanco = Object.entries(ESTILOS).filter(([, e]) => e.real && b && e.banco === b.id);
-                    const outros = Object.entries(ESTILOS).filter(([, e]) => e.real && !(b && e.banco === b.id));
-                    const botao = ([k, e]) => `<button type="button" class="modelo-real ${estiloDe(cat) === k ? 'ativo' : ''}" data-estilo="${k}" aria-pressed="${estiloDe(cat) === k}" title="${e.nome}">
-                      <span class="mini-cartao ${e.logoBranco ? 'logo-branco' : ''}" style="--cv-bg:${e.bg};--cv-tx:${e.tx}">${marcaBanco(e.banco, 'mini')}</span><small>${e.nome}</small></button>`;
-                    return `<div class="campo"><span>${doBanco.length ? `Cartões ${esc(cat.banco || '')}` : 'Cartões dos bancos'}</span>
-                      <div class="modelos-reais">${(doBanco.length ? doBanco : outros).map(botao).join('')}</div>
-                      ${doBanco.length ? `<details class="mais-modelos"><summary>Cartões de outros bancos</summary><div class="modelos-reais">${outros.map(botao).join('')}</div></details>` : ''}
-                    </div>`;
-                  })() : ''}
-                  <div class="campo"><span>Modelo desenhado</span>
-                    <div class="cores modelos">${Object.entries(ESTILOS).filter(([, e]) => e.modelo && !e.real).map(([k, e]) => `<button type="button" class="cor-op modelo ${estiloDe(cat) === k ? 'ativo' : ''}" data-estilo="${k}"
-                      style="--cv-bg:${e.bg}" title="${e.nome}" aria-label="${e.nome}" aria-pressed="${estiloDe(cat) === k}"></button>`).join('')}</div>
-                  </div>
-                  <div class="campo"><span>Ou só uma cor</span>
-                    <div class="cores">${Object.entries(ESTILOS).filter(([, e]) => !e.modelo).map(([k, e]) => `<button type="button" class="cor-op ${estiloDe(cat) === k ? 'ativo' : ''}" data-estilo="${k}"
-                      style="--cv-bg:${e.bg}" title="${e.nome}" aria-label="${e.nome}" aria-pressed="${estiloDe(cat) === k}"></button>`).join('')}</div>
-                  </div>
+                  ${seletorModelos(cat)}
                 </div>
                 ${cartaoVisual(cat, { valor: 1234.56, rotulo: 'Exemplo', classe: 'previa' })}
               </div>
