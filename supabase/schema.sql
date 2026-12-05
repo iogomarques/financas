@@ -372,3 +372,10 @@ alter table public.fin_lancamentos add constraint fin_lancamentos_portador_check
 
 -- Configurar resumo (2026-11-28): quadros escondidos e ordem da tela Resumo / Visão do mês
 alter table public.fin_preferencias add column if not exists resumo jsonb;
+
+-- Manter o projeto acordado (2026-12-05): o plano grátis pausa após ~7 dias sem uso.
+-- A tarefa .github/workflows/manter-ativo.yml chama esta função a cada 3 dias. Não lê nenhuma tabela.
+create or replace function public.fin_ping() returns integer
+language sql stable set search_path = '' as $$ select 1 $$;
+revoke all on function public.fin_ping() from public;
+grant execute on function public.fin_ping() to anon, authenticated;
