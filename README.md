@@ -24,6 +24,12 @@ organização 15% / 6× / 70%).
   categorias, pessoal/empresa e faixa de valor; agrupa por categoria, conta, mês, dia, descrição ou
   pessoal × empresa; mostra gráfico, resumo e lista, e exporta para Excel (CSV) ou imprime. No celular: barra com Início, Transações, Cartões, Gráficos e **Mais**.
 - Importa extratos e faturas em OFX, CSV e PDF direto no navegador (o arquivo não sai do aparelho).
+  **Vários arquivos de uma vez** (o ano inteiro, pessoa física e empresa): o site reconhece a conta pelo número,
+  pula arquivo repetido e o que já foi importado, confere os saldos, cria a conta nova com o saldo inicial,
+  separa transferências entre as próprias contas e aplicações automáticas, e já põe categoria no que tem certeza.
+- **Classificação que aprende**: o resto vai para Classificar com uma sugestão (um clique para confirmar,
+  ou "Confirmar todas"). Cada confirmação ensina o site, e os gastos iguais de outros meses entram sozinhos.
+  O modelo de categorias da família (com subcategorias) é criado em Categorias → "Completar com o modelo".
 
 ## Estrutura
 
@@ -38,10 +44,15 @@ organização 15% / 6× / 70%).
 | `js/extrato.js` | Lê extratos OFX e CSV (sem duplicar lançamentos) |
 | `js/pdf-extrato.js` | Lê extratos e faturas em PDF |
 | `js/classes.js` | Categorias de gasto e regras de classificação automática |
+| `js/classificador.js` | Modelo de categorias da família e o "cérebro" que sugere categoria (regra → histórico → nome → parecido → palavras do banco) |
+| `js/importar.js` | Tela de importar vários extratos de uma vez (contas, conferência, resumo) |
+| `js/lote.js` | Contas pelo número, arquivos repetidos, pares de transferência e saldo inicial (lógica pura) |
 | `js/util.js` | Formatação e contas do tipo "=1598,4-38,9" |
 | `icons/` | Logo do app (`logo-*.png`), logos dos bancos e o desenho 3D antigo |
 | `supabase/schema.sql` | Tabelas e regras de segurança do banco |
-| `DESIGN.md` | Regras do visual (cores, fonte, menu) para manter o padrão |
+| `scripts/serve.ps1` | Servidor local para testar (`?local` = dados só no navegador) |
+| `scripts/versao.sh` | Carimba a versão nos links antes de cada commit |
+| `docs/DESIGN.md` | Regras do visual (cores, fonte, menu) para manter o padrão |
 
 ## Publicar (passo a passo)
 
@@ -70,7 +81,7 @@ No celular/iPad: abra o site no navegador → *Compartilhar → Adicionar à Tel
 ## Testar localmente
 
 ```
-powershell -ExecutionPolicy Bypass -File serve.ps1
+powershell -ExecutionPolicy Bypass -File scripts/serve.ps1
 ```
 e abra http://localhost:5500
 
@@ -79,7 +90,7 @@ A planilha nunca vai para o repositório (`.gitignore` bloqueia `.xlsx`). A impo
 no próprio navegador e grava só no seu banco Supabase.
 
 ## Atualizar o site
-Antes de cada commit, rode `sh versao.sh` (carimba uma versão nova nos arquivos para os
+Antes de cada commit, rode `sh scripts/versao.sh` (carimba uma versão nova nos arquivos para os
 navegadores não misturarem arquivos antigos do cache com os novos). Depois `git push`:
 o GitHub Pages publica em ~1 minuto.
 
@@ -92,7 +103,7 @@ Cada mudança grande de visual ganha uma marcação no GitHub antes de começar:
 - `backup-antes-cartoes-2026-11-17` — antes da fatura/limite dos cartões, categorias de receita e subcategorias
 - `backup-antes-graficos-2026-11-17` — antes da página de Gráficos
 - `backup-antes-visual-mf-2026-11-17` — antes do visual inspirado no Minhas Finanças, das páginas de cartão/conta e das parcelas
-- `backup-antes-redesign-2026-12-12` — antes do redesign de 12/12/2026 (fonte Geist, logo novo MQ$, menu com Relatórios e "Mais" no celular, site colorido no estilo Minhas Finanças; ver `DESIGN.md`)
+- `backup-antes-redesign-2026-12-12` — antes do redesign de 12/12/2026 (fonte Geist, logo novo MQ$, menu com Relatórios e "Mais" no celular, site colorido no estilo Minhas Finanças; ver `docs/DESIGN.md`)
 
-Para voltar: `git checkout backup-visual-2026-11-17 -- css js index.html`, rodar `sh versao.sh`, fazer commit e `git push`.
+Para voltar: `git checkout backup-visual-2026-11-17 -- css js index.html`, rodar `sh scripts/versao.sh`, fazer commit e `git push`.
 (O banco de dados não precisa mudar: as colunas novas são ignoradas pelo visual antigo.)

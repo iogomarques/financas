@@ -3,7 +3,7 @@
 // Separação pessoal × empresa é por LANÇAMENTO (não por conta): a mesma conta pode ter os dois.
 // Ordem para decidir o lado de um lançamento:
 //   1. lado escolhido na regra  →  2. lado padrão da categoria  →  3. o que já estava no lançamento
-import { normDesc } from './extrato.js?v=20261212150812';
+import { normDesc } from './extrato.js?v=20261212155052';
 
 /** Sugestões para começar: [nome, cor, lado padrão ('empresa' | 'pessoal' | null = depende)] */
 export const CLASSES_SUGERIDAS = [
@@ -36,6 +36,8 @@ const GENERICAS = new Set(`
   de da do das dos para em com por no na nos nas e a o ao aos qr code qrcode agendado agendamento
   ltda me eireli sa s.a epp mei cia
   saque deposito dep tarifa estorno parcela parc via app internet banking
+  outros outras outro outra bancos banco instituicao favorecido mesmo mesma enviada recebida mc visa master mastercard elo
+  debito automatico aut fat cta titulo titulos agend
 `.split(/\s+/).filter(Boolean));
 
 /**
@@ -82,7 +84,9 @@ export function detectarTransferencia(descricao, meusNomes = []) {
   if (/remuneracao|rendimento|juros sobre/.test(n)) return null;
   // pagamento da fatura do cartão: "PAGAMENTO CARTAO CREDITO", "DEBITO AUT. FAT.CARTAO MASTER CARD"
   if (/(pagamento|pagto|pgto|pag)\.? ?(de )?(fatura|cartao)|fatura (do )?cartao|pagamento cartao de credito|pag fat|deb(ito)?\.? ?aut\.? ?(fatura|fat\.? ?cartao)|fat\.? ?cartao/.test(n)) return 'fatura';
-  if (/mesma titularidade|entre contas|transf(erencia)? (entre )?(contas )?propria|aplicacao automatica|resgate automatico/.test(n)) return 'propria';
+  // aplicação/resgate automáticos (ex.: "APLICACAO CONTAMAX", "RESGATE CONTAMAX AUTOMATICO"): o dinheiro só
+  // vai para a aplicação da própria conta e volta — não é gasto nem receita
+  if (/mesma titularidade|entre contas|transf(erencia)? (entre )?(contas )?propria|aplicacao automatica|resgate automatico|contamax|resgate .{0,20}automatico|aplic(acao)?\.? (automatica|contamax)/.test(n)) return 'propria';
   for (const nome of meusNomes) {
     const m = normDesc(nome).trim();
     if (m.length >= 4 && n.includes(m)) return 'propria';

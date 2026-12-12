@@ -49,3 +49,10 @@ Bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca: lo
   Desenho próprio, só cores sólidas (sem degradê: o mesmo SVG aparece no menu e no topo, e degradê com id repetido some).
 - Ícone da aba e do app: `icons/logo-32.png`, `logo-180.png`, `logo-192.png`, `logo-512.png` (192/512 quadrados, o
   celular arredonda). Os arquivos `icon*` antigos, do desenho 3D, ficaram guardados.
+
+## Importar e classificar
+- Importar extratos é um diálogo largo em 3 passos (arquivos → contas → conferir). Números grandes no resumo:
+  verde = já com categoria, laranja = com sugestão. Avisos com ícone (`.hint`), sem caixas coloridas.
+- Em Classificar, a sugestão fica num bloco laranja claro acima das categorias, com "Confirmar".
+  O botão sugerido tem contorno laranja (`.chip.sugerido`).
+- Só as categorias principais aparecem; as subcategorias abrem embaixo ao clicar (a da sugestão já vem aberta).

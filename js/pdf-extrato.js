@@ -346,12 +346,25 @@ function lerFatura(linhas) {
   };
 }
 
+const BANCOS_PDF = [[/santander/i, 'Santander'], [/ita[uú]/i, 'Itaú'], [/bradesco/i, 'Bradesco'], [/banco do brasil|\bbb\.com/i, 'Banco do Brasil'],
+  [/caixa econ/i, 'Caixa'], [/nubank|nu pagamentos/i, 'Nubank'], [/banco inter\b/i, 'Inter'], [/sicoob/i, 'Sicoob'], [/sicredi/i, 'Sicredi'], [/c6 ?bank/i, 'C6 Bank']];
+
 /** Lê um PDF de extrato ou fatura. Mesmo formato de saída de lerExtrato (extrato.js). */
 export async function lerPDF(file) {
   const linhas = await linhasDoPDF(await file.arrayBuffer());
   if (!linhas.length) throw new Error('Este PDF não tem texto (parece uma foto/scan). Baixe o extrato pelo banco em PDF ou OFX.');
   const texto = linhas.map((l) => l.texto).join('\n');
   const r = /detalhamento da fatura|resumo da fatura/i.test(texto) ? lerFatura(linhas) : lerConta(linhas);
+  // Banco e tipo de cliente (para sugerir o nome da conta nova): só pelo cabeçalho, sem guardar nomes
+  const topo = linhas.filter((l) => l.pagina <= 2).map((l) => l.texto).join('\n');
+  r.banco = BANCOS_PDF.find(([re]) => re.test(topo))?.[1] || null;
+  r.pessoa = /empresarial|vendas pj|\bcnpj\b|\bltda\b|\beireli\b|\bpessoa jur/i.test(topo) ? 'pj' : 'pf';
+  r.consolidado = /extrato consolidado/i.test(topo);
+  // Titular (nome que aparece logo acima de "Agência  Conta Corrente"): serve só para reconhecer
+  // Pix/TED para o próprio nome como transferência entre as contas da pessoa, e não gasto
+  const iAg = linhas.findIndex((l) => l.pagina <= 3 && /ag[eê]ncia/i.test(l.texto) && /conta corrente/i.test(l.texto));
+  const tit = iAg > 0 ? linhas[iAg - 1].texto.trim() : '';
+  r.titular = /^[A-ZÀ-Ú][A-ZÀ-Ú .&-]{3,60}$/i.test(tit) && !/\d/.test(tit) ? tit : null;
   if (!r.linhas.length) throw new Error('Não encontrei movimentações neste PDF. Se for de outro banco, mande um exemplo para ajustarmos o leitor.');
   return r;
 }

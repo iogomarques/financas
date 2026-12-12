@@ -1,10 +1,12 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212150812';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212150812';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212150812';
-import { lerPlanilha } from './importer.js?v=20261212150812';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212150812';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212150812';
-import { ILUSTRA } from './ilustra.js?v=20261212150812';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212155052';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212155052';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212155052';
+import { lerPlanilha } from './importer.js?v=20261212155052';
+import { normDesc } from './extrato.js?v=20261212155052';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212155052';
+import { ILUSTRA } from './ilustra.js?v=20261212155052';
+import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212155052';
+import { abrirImportacaoLote } from './importar.js?v=20261212155052';
 
 const app = document.getElementById('app');
 const S = {
@@ -182,32 +184,22 @@ function opcoesClasses(tipo, sel, vazio = '— sem categoria —') {
  * Palavras comuns nos extratos dos bancos → nome da categoria sugerida.
  * Só vale quando ainda não há regra nem histórico, e só se a pessoa tiver uma categoria com esse nome.
  */
-const PADROES_BANCO = [
-  [/\btarifa|\biof\b|juros saldo|seguro cheque|anuidade|cesta de servicos/, 'tarifas bancarias'],
-  [/energia|equatorial|\benel\b|cemig|copel|agua e esgoto|saneago|sabesp|comgas/, 'luz, agua e gas'],
-  [/telefon|celular|\btim\b|\bvivo\b|\bclaro\b|telefonica/, 'telefone e internet'],
-  [/combustiv|auto posto|\bposto\b|ipiranga|\bshell\b|petrobras/, 'combustivel'],
-  [/supermerc|sendas|atacad|assai|carrefour|hipermerc|mercearia|hortifruti|casa de carne|acougue/, 'mercado'],
-  [/drogasil|drogaria|farmac|\braia\b|pague menos/, 'saude e farmacia'],
-  [/ifood|restaurant|lanchonete|pamonharia|marmitaria|padaria|panificadora|pasteis|espetinho|gastrobar/, 'restaurantes e lanches'],
-  [/ministerio da fazenda|receita federal|municipio de|departamento estadual|detran|simples nacional|\bdarf\b|\biptu\b|\bipva\b/, 'impostos e taxas'],
-  [/netflix|spotify|amazon prime|disney|youtube|google one/, 'assinaturas'],
-];
-
-/** Sugere categoria (regra → histórico → parecido → palavra do banco) só entre as do tipo certo. */
+/* Classificação automática (js/classificador.js). O classificador é montado de novo só quando
+   os dados mudam (categorias, regras ou lançamentos), então dá para chamar milhares de vezes. */
+let cacheClassificador = { chave: '', c: null };
+function classificador() {
+  const d = S.data;
+  const chave = `${d.classes.length}|${d.regras.length}|${d.lancamentos.length}|${d.lancamentos.filter((l) => l.classe_id).length}`;
+  if (cacheClassificador.chave !== chave || cacheClassificador.ref !== d) {
+    cacheClassificador = { chave, ref: d, c: criarClassificador({ classes: d.classes, regras: d.regras, lancamentos: d.lancamentos }) };
+  }
+  return cacheClassificador.c;
+}
+/** Lado padrão de uma conta: "Conta empresa" → empresa; as outras → pessoal (ou o que o arquivo disser). */
+const escopoDaConta = (conta, fallback = 'pessoal') => (conta?.subtipo === 'empresa' ? 'empresa' : fallback);
+/** Sugere categoria (regra → histórico → nome → parecido → palavra do banco) só entre as do tipo certo. */
 function sugerirClasse(descricao, tipo, escopoPadrao) {
-  const ok = (id) => !!id && !!classePorId(id) && tipoDaClasse(classePorId(id)) === tipo;
-  const sug = sugerir(descricao, {
-    regras: S.data.regras.filter((r) => ok(r.classe_id)),
-    classes: S.data.classes,
-    lancamentos: S.data.lancamentos.filter((l) => ok(l.classe_id)),
-    escopoPadrao,
-  });
-  if (sug.classe_id || tipo !== 'despesa') return sug;
-  const n = normDesc(descricao);
-  const alvo = PADROES_BANCO.find(([re]) => re.test(n))?.[1];
-  const c = alvo && S.data.classes.find((x) => x.ativo !== false && tipoDaClasse(x) === 'despesa' && normDesc(x.nome) === alvo);
-  return c ? { classe_id: c.id, escopo: c.escopo_padrao || escopoPadrao, por: 'palavra' } : sug;
+  return classificador().sugerir(descricao, { tipo, escopoConta: escopoPadrao });
 }
 /* ------------------------------------------------ parcelas e recorrência */
 const RECORRENCIAS = { fixa: 'Fixa', parcelada: 'Parcelada', variavel: 'Variável' };
@@ -418,28 +410,60 @@ function bindConferencia(main, problemas) {
   });
 }
 
-/** Cria as categorias sugeridas (Funcionários, Fornecedores, Mercado...). */
+/**
+ * Cria as categorias do modelo da família (js/classificador.js), com as subcategorias.
+ * Não duplica: o que já existe com o mesmo nome (sem acento/maiúscula) é aproveitado. Devolve quantas criou.
+ */
 async function criarClassesSugeridas(tipo = 'despesa') {
-  const existentes = new Set(S.data.classes.filter((c) => tipoDaClasse(c) === tipo).map((c) => normDesc(c.nome)));
+  let criadas = 0;
   let ordem = S.data.classes.length;
-  for (const [nome, cor, escopo_padrao] of tipo === 'receita' ? RECEITAS_SUGERIDAS : CLASSES_SUGERIDAS) {
-    if (existentes.has(normDesc(nome))) continue;
-    S.data.classes.push(await S.store.saveClasse({ perfil_id: S.perfilId, nome, cor, escopo_padrao, tipo, ordem: ++ordem, ativo: true }));
+  const doTipo = () => S.data.classes.filter((c) => tipoDaClasse(c) === tipo);
+  for (const [nome, cor, escopo_padrao, subs] of MODELO_CATEGORIAS[tipo]) {
+    let raiz = doTipo().find((c) => !c.pai_id && normDesc(c.nome) === normDesc(nome));
+    if (!raiz) {
+      raiz = await S.store.saveClasse({ perfil_id: S.perfilId, nome, cor, escopo_padrao, tipo, ordem: ++ordem, ativo: true });
+      S.data.classes.push(raiz); criadas++;
+    }
+    for (const sub of subs) {
+      if (doTipo().some((c) => c.pai_id === raiz.id && normDesc(c.nome) === normDesc(sub))) continue;
+      S.data.classes.push(await S.store.saveClasse({ perfil_id: S.perfilId, nome: sub, cor: raiz.cor || cor, escopo_padrao: raiz.escopo_padrao ?? escopo_padrao, tipo, pai_id: raiz.id, ordem: ++ordem, ativo: true }));
+      criadas++;
+    }
   }
+  return criadas;
 }
-/** Categorias de receita sugeridas (de onde veio o dinheiro). */
-const RECEITAS_SUGERIDAS = [
-  ['Vendas / clientes', '#10b981', 'empresa'],
-  ['Serviços prestados', '#0d9488', 'empresa'],
-  ['Salário', '#22c55e', 'pessoal'],
-  ['Pró-labore recebido', '#0f766e', 'pessoal'],
-  ['Rendimentos', '#0ea5e9', null],
-  ['Aluguel recebido', '#a855f7', null],
-  ['Reembolsos e estornos', '#64748b', null],
-  ['Outras receitas', '#94a3b8', null],
-];
 
 /** Aplica uma categoria (e o lado) a vários lançamentos; se pedido, cria a regra para as próximas vezes. */
+/**
+ * Aprendizado: depois de cada classificação, o que passou a ter certeza (mesma descrição já classificada,
+ * regra nova) entra sozinho em qualquer mês. Devolve quantos lançamentos foram classificados assim.
+ */
+async function aplicarAprendizado() {
+  const grupos = new Map();
+  for (const l of S.data.lancamentos) {
+    const tipo = !l.classe_id && tipoClasseDe(l.destino);
+    if (!tipo) continue;
+    const conta = S.data.categorias.find((c) => c.id === l.categoria_id);
+    const s = sugerirClasse(l.descricao, tipo, l.escopo || escopoDaConta(conta));
+    if (!s.certeza || !s.classe_id) continue;
+    const k = `${s.classe_id}|${s.escopo}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(l.id);
+  }
+  let n = 0;
+  for (const [k, ids] of grupos) {
+    const [classe_id, escopo] = k.split('|');
+    const salvos = await S.store.atualizarLancamentos(ids, { classe_id, escopo });
+    for (const x of salvos) {
+      const i = S.data.lancamentos.findIndex((y) => y.id === x.id);
+      if (i >= 0) S.data.lancamentos[i] = { ...S.data.lancamentos[i], ...x };
+    }
+    n += ids.length;
+  }
+  return n;
+}
+const textoAprendeu = (n) => (n ? ` · +${n} classificados sozinhos (o site aprendeu)` : '');
+
 async function classificar(ids, classeId, ladoEscolhido, textoRegra) {
   const classe = classePorId(classeId);
   const porLado = new Map();
@@ -1079,7 +1103,7 @@ function bindShell(r) {
   // Botão + da barra do mês (como no Minhas Finanças): nova transação
   app.querySelectorAll('[data-a="novo-rapido"]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
   // Importar extrato a partir da Visão do mês (modo controle)
-  app.querySelectorAll('[data-a="importar-mes"]').forEach((b) => b.addEventListener('click', () => abrirImportacao({ ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
+  app.querySelectorAll('[data-a="importar-mes"]').forEach((b) => b.addEventListener('click', () => importarExtratos({ ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
   // Seletor de mês (popover)
   const btn = app.querySelector('.titulo-mes');
   const pop = app.querySelector('.seletor-mes .popover');
@@ -1254,7 +1278,7 @@ function renderMes(main, ano, mes) {
   const topo = `
     ${cabecalhoMes(ano, mes, '#/mes', ehControle()
       ? `<a class="btn" href="#/lancamentos/${ano}/${mes}">${ICON.lista}<span>Transações</span></a>
-         <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`
+         <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extratos</span></button>`
       : `<button class="btn primario" data-a="editar">${l.temDados ? ICON.editar : ICON.mais}<span>${l.temDados ? 'Editar mês' : 'Lançar mês'}</span></button>`)}
     ${!prefs().modo ? escolhaModo() : ''}`;
 
@@ -1274,7 +1298,7 @@ function renderMes(main, ano, mes) {
           ${ehControle() ? `
             ${passo(temCats, 'Cadastrar as contas e cartões', 'Ex.: "Santander pessoal", "Santander Empresas", "Cartão Santander".', '<a class="btn" href="#/ajustes">Abrir Ajustes</a>')}
             ${passo(S.data.classes.length > 0, 'Criar as categorias de gasto', 'Funcionários, Fornecedores, Mercado… Comece pelas sugeridas.', '<a class="btn" href="#/ajustes#classes">Categorias</a>')}
-            ${passo(false, 'Importar o extrato do mês', 'Um arquivo por conta ou cartão: o PDF do extrato ou da fatura (ou OFX/CSV). Depois é só classificar.', '<button class="btn primario" data-a="importar-mes">Importar extrato</button>')}`
+            ${passo(false, 'Importar os extratos', 'Os PDFs do extrato ou da fatura (ou OFX/CSV) — pode mandar vários de uma vez. Depois é só confirmar as categorias.', '<button class="btn primario" data-a="importar-mes">Importar extratos</button>')}`
           : `
             ${passo(temCats, 'Cadastrar contas e cartões', 'Um item para cada cartão de crédito e um para o débito (as colunas da sua planilha).', '<a class="btn" href="#/ajustes">Abrir Ajustes</a>')}
             ${passo(false, 'Trazer o histórico (opcional)', 'Se existir a planilha FINANÇAS GERAIS.xlsx, importe em Ajustes e todos os meses aparecem aqui.', '<a class="btn" href="#/ajustes">Importar planilha</a>')}
@@ -1291,7 +1315,7 @@ function renderMes(main, ano, mes) {
         <h2>${MESES[mes - 1]} de ${ano} ainda não tem dados</h2>
         ${ehControle()
           ? `<p>Importe os extratos das contas e cartões deste mês.</p>
-             <div class="acoes"><button class="btn primario" data-a="importar-mes">Importar extrato</button>
+             <div class="acoes"><button class="btn primario" data-a="importar-mes">Importar extratos</button>
              <a class="btn" href="#/lancamentos/${ano}/${mes}">Lançar à mão</a></div>`
           : `<p>Lance a receita, os gastos no débito e nos cartões, o investimento e o saldo do dia 1º.</p>
              <div class="acoes"><button class="btn primario" data-a="editar">Lançar ${MESES[mes - 1]}</button></div>`}
@@ -1695,7 +1719,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/lancamentos', `
-      <button class="btn" data-a="importar">${ICON.upload}<span>Importar extrato</span></button>
+      <button class="btn" data-a="importar">${ICON.upload}<span>Importar extratos</span></button>
       <button class="btn primario" data-a="novo">${ICON.mais}<span>Novo</span></button>`, `/${aba}`)}
     <nav class="abas-trans" role="tablist">
       ${Object.entries(ABAS_TRANS).map(([k, nome]) => `<a role="tab" href="#/lancamentos/${ano}/${mes}/${k}" class="${aba === k ? 'ativo' : ''} ${k}" aria-selected="${aba === k}">
@@ -1704,7 +1728,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
     ${corpo}`;
 
   main.querySelector('[data-a="novo"]').addEventListener('click', () => abrirLancamento(null, { ano, mes }, { destino: aba === 'receitas' ? 'receita' : aba === 'transferencias' ? 'transferencia' : 'despesa' }));
-  main.querySelector('[data-a="importar"]').addEventListener('click', () => abrirImportacao({ ano, mes }));
+  main.querySelector('[data-a="importar"]').addEventListener('click', () => importarExtratos({ ano, mes }));
   main.querySelectorAll('[data-id]').forEach((el) => {
     const abrir = () => abrirLancamento(S.data.lancamentos.find((l) => l.id === el.dataset.id), { ano, mes });
     el.addEventListener('click', abrir);
@@ -2074,255 +2098,13 @@ function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'desp
 }
 
 /* ------------------------------------------------- importar extrato */
-function abrirImportacao({ ano, mes }) {
-  const c = cats().filter((x) => x.ativo !== false);
-  if (!c.length) { toast('Cadastre um cartão ou categoria em Ajustes primeiro.', 'erro'); location.hash = '#/ajustes'; return; }
-  const dlg = document.createElement('dialog');
-  dlg.className = 'editor largo';
-  const fechar = () => { dlg.close(); dlg.remove(); };
-  let lido = null;
-  let cfg = { categoria: c[0].id, escopo: 'pessoal', inverter: false };
-
-  function passo1() {
-    dlg.innerHTML = `
-      <form>
-        <header><h2>Importar extrato</h2></header>
-        <div class="corpo">
-          <p class="sub">Use o arquivo que o banco entrega: <b>PDF</b> (extrato da conta ou fatura do cartão), <b>OFX</b> ou <b>CSV</b>.
-            Pode ser da conta ou do cartão, de uma semana ou do mês inteiro. Movimentações que já foram importadas antes são <b>puladas automaticamente</b>.
-            O arquivo é lido aqui no seu navegador e não é enviado para lugar nenhum.</p>
-          <label class="campo"><span>Arquivo do extrato ou da fatura</span><input type="file" name="arquivo" accept=".pdf,.ofx,.csv,.txt" required></label>
-          <label class="campo"><span>Este extrato é de qual conta/cartão?</span>
-            <select name="categoria">${c.map((x) => `<option value="${x.id}" ${cfg.categoria === x.id ? 'selected' : ''}>${esc(x.nome)} (${x.tipo === 'debito' ? 'débito' : 'crédito'})</option>`).join('')}</select>
-            <small class="hint">Importe um arquivo por conta ou cartão (ex.: conta da empresa, cartão da empresa, conta pessoal).</small>
-          </label>
-          <div class="campo"><span>Quando não der para saber, o gasto é</span>
-            <div class="seg" role="radiogroup">
-              ${[['pessoal', 'Pessoal'], ['empresa', 'Da empresa']].map(([v, t]) => `<label><input type="radio" name="escopo" value="${v}" ${cfg.escopo === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
-            </div>
-            <small class="hint">A separação é compra por compra: as regras e a categoria (ex.: Funcionários = empresa) decidem primeiro. Você confere na próxima tela.</small>
-          </div>
-          <p class="erro-msg" hidden></p>
-        </div>
-        <footer><span></span><div class="direita">
-          <button type="button" class="btn" data-a="cancelar">Cancelar</button>
-          <button type="submit" class="btn primario">Ler extrato</button>
-        </div></footer>
-      </form>`;
-    const form = dlg.querySelector('form');
-    form.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const erro = form.querySelector('.erro-msg');
-      try {
-        cfg = { ...cfg, categoria: form.categoria.value, escopo: form.escopo.value };
-        form.querySelector('button[type="submit"]').disabled = true;
-        form.querySelector('button[type="submit"]').textContent = 'Lendo…';
-        lido = await lerExtrato(form.arquivo.files[0]);
-        if (!lido.linhas.length) throw new Error('Nenhuma movimentação encontrada no arquivo.');
-        // Fatura de cartão escolhida numa conta de débito (ou o contrário): avisa antes de seguir
-        const escolhida = S.data.categorias.find((x) => x.id === cfg.categoria);
-        if (lido.cartao && escolhida?.tipo !== 'credito' && !confirm(`Este arquivo é uma fatura de cartão, mas você escolheu "${escolhida?.nome}" (conta).\n\nContinuar mesmo assim?`)) {
-          form.querySelector('button[type="submit"]').disabled = false; form.querySelector('button[type="submit"]').textContent = 'Ler extrato'; return;
-        }
-        lido.linhas.forEach((l) => { l.incluir = undefined; });
-        passo2();
-      } catch (ex) {
-        erro.textContent = ex.message; erro.hidden = false;
-        form.querySelector('button[type="submit"]').disabled = false; form.querySelector('button[type="submit"]').textContent = 'Ler extrato';
-      }
-    });
-  }
-
-  function passo2() {
-    const catPadrao = S.data.categorias.find((x) => x.id === cfg.categoria);
-    const chaves = new Set(S.data.lancamentos.filter((l) => l.chave).map((l) => l.chave));
-    const linhas = lido.linhas.map((l, i) => {
-      const valor = cfg.inverter ? -l.valor : l.valor;
-      let status = 'novo';
-      if (chaves.has(l.chave)) status = 'ja';
-      // Parece repetido: mesmo dia, mesmo valor e MESMO sentido (sentido oposto é o outro lado de uma transferência)
-      else if (S.data.lancamentos.some((x) => x.data === l.data && Math.abs(x.valor - Math.abs(valor)) < 0.005
-        && sentidoDe(x) === (valor < 0 ? 'saida' : 'entrada')
-        && (normDesc(x.descricao).slice(0, 10) === normDesc(l.descricao).slice(0, 10) || x.origem === 'manual'))) status = 'parece';
-      const saida = valor < 0;
-      // Categoria de gasto e lado: regra → histórico → padrão do arquivo
-      // saída procura entre as categorias de gasto; entrada, entre as de receita
-      const sug = sugerirClasse(l.descricao, saida ? 'despesa' : 'receita', cfg.escopo);
-      const classeId = l.classeEscolhida !== undefined ? l.classeEscolhida : sug.classe_id;
-      const ladoClasse = classePorId(classeId)?.escopo_padrao;
-      // Transferência entre as próprias contas? (fatura, nome próprio, ou par com outra conta já importada)
-      const tipoTransf = detectarTransferencia(l.descricao, prefs().meus_nomes || []);
-      const par = !tipoTransf && S.data.lancamentos.find((x) => Math.abs(x.valor - Math.abs(valor)) < 0.005
-        && diasEntre(x.data, l.data) <= 3 && sentidoDe(x) === (saida ? 'entrada' : 'saida') && contaDe(x) && contaDe(x) !== catPadrao?.nome);
-      const transf = tipoTransf || (par ? 'par' : null);
-      const padrao = transf ? 'transferencia'
-        : saida ? 'despesa'
-        : catPadrao?.tipo === 'credito' ? 'transferencia' // entrada no cartão = pagamento da fatura
-        : /remuneracao|rendimento|juros sobre/.test(normDesc(l.descricao)) ? 'rendimento' // ex.: "REMUNERACAO APLICACAO AUTOMATICA"
-        : 'receita';
-      return {
-        i, ...l, valor: Math.abs(valor), saida, status, transf, par,
-        incluir: l.incluir ?? status === 'novo',
-        destino: l.destinoEscolhido ?? padrao,
-        categoria_id: cfg.categoria,
-        classe_id: classeId,
-        escopo: l.escopoEscolhido ?? (l.classeEscolhida !== undefined && ladoClasse ? ladoClasse : sug.escopo),
-        por: l.classeEscolhida !== undefined ? null : sug.por,
-      };
-    });
-    const datas = linhas.map((l) => l.data).sort();
-    const n = (s) => linhas.filter((l) => l.status === s).length;
-    // categoria só vale se for do tipo certo (gasto para despesa, receita para receita)
-    const classeOk = (l) => (tipoClasseDe(l.destino) && l.classe_id && tipoDaClasse(classePorId(l.classe_id)) === tipoClasseDe(l.destino) ? l.classe_id : null);
-    const opcoesClasse = (l) => (tipoClasseDe(l.destino) ? opcoesClasses(tipoClasseDe(l.destino), classeOk(l), '— classificar depois —') : '<option value="">—</option>');
-    const selecionadas = linhas.filter((l) => l.incluir && l.status !== 'ja' && l.destino !== 'ignorar');
-    const autoClass = selecionadas.filter((l) => classeOk(l)).length;
-    const nTransf = selecionadas.filter((l) => l.destino === 'transferencia').length;
-    const semCat = selecionadas.filter((l) => l.destino === 'despesa' && !l.classe_id).length;
-
-    dlg.innerHTML = `
-      <form>
-        <header><h2>Conferir extrato</h2></header>
-        <div class="corpo">
-          <p class="sub">${esc(lido.formato)} · ${esc(lido.conta)} · ${fmtDia(datas[0])} a ${fmtDia(datas[datas.length - 1])} · ${linhas.length} movimentações</p>
-          <div class="status-import">
-            <span class="tag pos">${n('novo')} novas</span>
-            <span class="tag">${n('ja')} já importadas (serão puladas)</span>
-            ${n('parece') ? `<span class="tag aviso">${n('parece')} parecem repetidas (desmarcadas — confira)</span>` : ''}
-            ${autoClass ? `<span class="tag pos">${autoClass} já com categoria</span>` : ''}
-            ${nTransf ? `<span class="tag">${nTransf} transferências entre contas (não contam)</span>` : ''}
-            ${semCat ? `<span class="tag">${semCat} para classificar depois</span>` : ''}
-          </div>
-          ${lido.conferencia ? `<p class="conferencia-import ${lido.conferencia.ok ? 'ok' : 'erro'}">${lido.conferencia.ok ? '✓' : '⚠'} ${esc(lido.conferencia.texto)}</p>` : ''}
-          ${(() => {
-            // Fatura do cartão: oferece preencher fechamento, vencimento e limite do cartão escolhido
-            const ci = lido.cartaoInfo;
-            if (!ci || catPadrao?.tipo !== 'credito') return '';
-            const muda = Number(catPadrao.dia_fechamento) !== ci.diaFechamento || Number(catPadrao.dia_vencimento) !== ci.diaVencimento || (ci.limite && Number(catPadrao.limite) !== ci.limite);
-            if (!muda) return '';
-            return `<label class="check-linha"><input type="checkbox" name="atualizar_cartao" ${cfg.atualizarCartao !== false ? 'checked' : ''}>
-              Atualizar o cartão "${esc(catPadrao.nome)}" com os dados da fatura: fecha dia ${ci.diaFechamento}, vence dia ${ci.diaVencimento}${ci.limite ? `, limite ${fmtBRL(ci.limite)}` : ''}</label>`;
-          })()}
-          ${!S.data.classes.length ? '<p class="hint">Dica: crie as categorias de gasto (Funcionários, Assinaturas…) em Ajustes ou na tela Classificar. Dá para importar agora e classificar depois.</p>' : ''}
-          <label class="check-linha"><input type="checkbox" name="inverter" ${cfg.inverter ? 'checked' : ''}>
-            Inverter sinais <small class="sub">(marque se as compras aparecerem como entrada)</small></label>
-          <div class="tabela-wrap">
-            <table class="tabela import">
-              <thead><tr><th></th><th>Data</th><th>Descrição</th><th>Valor</th><th>Tipo</th><th>Categoria</th><th>Pessoal / empresa</th></tr></thead>
-              <tbody>
-                ${linhas.map((l) => `
-                  <tr data-i="${l.i}" class="${l.status}">
-                    <td><input type="checkbox" data-c="incluir" ${l.incluir && l.status !== 'ja' ? 'checked' : ''} ${l.status === 'ja' ? 'disabled' : ''} aria-label="Importar"></td>
-                    <td>${fmtDia(l.data)}</td>
-                    <td class="desc">${esc(l.descricao)}${l.parcelas ? ` <span class="tag parcela">${l.parcela}/${l.parcelas}</span>` : ''}${l.portador ? ` <span class="tag">${esc(l.portador)}</span>` : ''}${l.status === 'ja' ? ' <span class="tag">já importada</span>' : l.status === 'parece' ? ' <span class="tag aviso">parece repetida</span>' : ''}</td>
-                    <td class="${l.saida ? 'neg' : 'pos'}">${l.saida ? '−' : '+'} ${fmtNum(l.valor)}</td>
-                    <td><select data-c="destino" ${l.status === 'ja' ? 'disabled' : ''}>
-                      ${[['despesa', 'Despesa'], ['receita', 'Receita'], ['rendimento', 'Rendim./outras'], ['investimento', 'Investimento'], ['transferencia', 'Transferência'], ['ignorar', 'Não importar']]
-                        .map(([v, t]) => `<option value="${v}" ${l.destino === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-                      ${l.destino === 'transferencia' && l.transf ? `<span class="tag" title="${l.transf === 'par' ? `Mesmo valor em ${esc(contaDe(l.par))} em ${fmtDia(l.par.data)}` : ''}">${{ fatura: 'fatura', propria: 'conta sua', par: 'par: ' + esc(contaDe(l.par)) }[l.transf]}</span>` : ''}</td>
-                    <td><select data-c="classe" ${l.status === 'ja' || !tipoClasseDe(l.destino) ? 'disabled' : ''}>${opcoesClasse(l)}</select>
-                      ${!classeOk(l) ? '' : l.por === 'regra' ? '<span class="tag pos" title="Classificado por uma regra">regra</span>' : l.por === 'historico' ? '<span class="tag" title="Igual a um lançamento anterior">anterior</span>' : l.por === 'palavra' ? '<span class="tag" title="Sugerido pela descrição do banco — confira">sugestão</span>' : ''}</td>
-                    <td><select data-c="escopo" ${l.status === 'ja' ? 'disabled' : ''}>
-                      <option value="pessoal" ${l.escopo === 'pessoal' ? 'selected' : ''}>Pessoal</option>
-                      <option value="empresa" ${l.escopo === 'empresa' ? 'selected' : ''}>Empresa</option></select></td>
-                  </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-          <p class="hint"><b>Transferência</b>: dinheiro passando entre suas contas ou pagamento da fatura do cartão — fica registrado, mas não conta como receita nem gasto.
-            <b>Não importar</b>: deixa a linha de fora.</p>
-        </div>
-        <footer>
-          <button type="button" class="btn" data-a="voltar">Voltar</button>
-          <div class="direita">
-            <button type="button" class="btn" data-a="cancelar">Cancelar</button>
-            <button type="submit" class="btn primario" ${selecionadas.length ? '' : 'disabled'}>Importar ${selecionadas.length}</button>
-          </div>
-        </footer>
-      </form>`;
-
-    const form = dlg.querySelector('form');
-    const orig = (i) => lido.linhas[i];
-    form.querySelectorAll('tr[data-i]').forEach((tr) => {
-      const l = orig(Number(tr.dataset.i));
-      tr.querySelector('[data-c="incluir"]').addEventListener('change', (e) => { l.incluir = e.target.checked; passo2(); });
-      tr.querySelector('[data-c="destino"]').addEventListener('change', (e) => { l.destinoEscolhido = e.target.value; passo2(); });
-      tr.querySelector('[data-c="classe"]').addEventListener('change', (e) => { l.classeEscolhida = e.target.value || null; passo2(); });
-      tr.querySelector('[data-c="escopo"]').addEventListener('change', (e) => { l.escopoEscolhido = e.target.value; });
-    });
-    form.atualizar_cartao?.addEventListener('change', (e) => { cfg.atualizarCartao = e.target.checked; });
-    form.inverter.addEventListener('change', (e) => {
-      cfg.inverter = e.target.checked;
-      lido.linhas.forEach((l) => { delete l.destinoEscolhido; delete l.classeEscolhida; });
-      passo2();
-    });
-    form.querySelector('[data-a="voltar"]').addEventListener('click', passo1);
-    form.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      // Lê de novo os selects (categoria/escopo mudam sem redesenhar)
-      const atuais = linhas.map((l) => ({ ...l, escopo: orig(l.i).escopoEscolhido ?? l.escopo }))
-        .filter((l) => l.incluir && l.status !== 'ja' && l.destino !== 'ignorar');
-      const nomeConta = S.data.categorias.find((x) => x.id === cfg.categoria)?.nome || lido.conta;
-      const ehCartao = S.data.categorias.find((x) => x.id === cfg.categoria)?.tipo === 'credito';
-      const novos = atuais.map((l) => {
-        // compra parcelada: a fatura em PDF já diz a parcela; no extrato ("PARC 03/10") o site descobre pela descrição
-        const parc = l.destino !== 'despesa' ? null
-          : l.parcelas ? { parcela: l.parcela, parcelas: l.parcelas }
-          : detectarParcela(l.descricao, { cartao: ehCartao });
-        return {
-          perfil_id: S.perfilId, data: l.data, descricao: l.descricao.slice(0, 200), valor: Math.round(l.valor * 100) / 100,
-          destino: l.destino, categoria_id: l.categoria_id, // a conta/cartão do arquivo, em qualquer tipo
-          classe_id: classeOk(l),
-          sentido: l.saida ? 'saida' : 'entrada',
-          escopo: l.escopo, origem: 'extrato', conta: nomeConta, chave: l.chave,
-          recorrencia: parc ? 'parcelada' : null, parcela: parc?.parcela || null, parcelas: parc?.parcelas || null,
-          portador: l.portador || null,
-        };
-      });
-      // O outro lado de um par (já importado antes como receita/despesa) também vira transferência
-      const paresParaCorrigir = atuais.filter((l) => l.destino === 'transferencia' && l.par && l.par.destino !== 'transferencia').map((l) => l.par.id);
-      // Avisa se algum mês já tinha total digitado nesses campos
-      const afetados = new Set();
-      for (const l of novos) {
-        const [a, m] = l.data.split('-').map(Number);
-        const campo = campoDe(l);
-        const jaTem = S.data.lancamentos.some((x) => x.data.startsWith(`${a}-${pad2(m)}`) && campoDe(x) === campo);
-        if (!jaTem && totalDigitado(a, m, campo) !== null) afetados.add(`${MESES_CURTO[m - 1]}/${String(a).slice(2)}: ${nomeCampo(campo)}`);
-      }
-      if (afetados.size && !confirm(`Estes campos já tinham total digitado e passarão a ser a soma dos lançamentos:\n\n${[...afetados].join('\n')}\n\nContinuar?`)) return;
-      const btn = form.querySelector('[type="submit"]');
-      btn.disabled = true;
-      try {
-        const inseridos = await S.store.importarLancamentos(novos);
-        S.data.lancamentos.push(...inseridos);
-        // Dados do cartão vindos da fatura (fechamento, vencimento, limite)
-        const ci = lido.cartaoInfo;
-        const cartaoSel = S.data.categorias.find((x) => x.id === cfg.categoria);
-        if (ci && cartaoSel?.tipo === 'credito' && form.atualizar_cartao?.checked) {
-          const salvo = await S.store.saveCategoria({ ...cartaoSel, dia_fechamento: ci.diaFechamento, dia_vencimento: ci.diaVencimento, limite: ci.limite || cartaoSel.limite });
-          Object.assign(cartaoSel, salvo);
-        }
-        if (paresParaCorrigir.length) await virarTransferencia([...new Set(paresParaCorrigir)]);
-        const pulados = linhas.length - inseridos.length;
-        const paraClassificar = semClasse(inseridos).length;
-        toast(`${inseridos.length} importados${pulados ? ` · ${pulados} pulados (repetidos ou ignorados)` : ''}${paraClassificar ? ` · ${paraClassificar} para classificar` : ''}.`);
-        fechar();
-        // Leva direto para classificar o que ficou sem categoria
-        const [a, m] = (inseridos[0]?.data || `${ano}-${mes}`).split('-').map(Number);
-        if (paraClassificar) location.hash = `#/classificar/${a}/${m}`; else render();
-      } catch (ex) {
-        toast('Erro ao importar: ' + ex.message, 'erro');
-        btn.disabled = false;
-      }
-    });
-  }
-
-  document.body.appendChild(dlg);
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
-  passo1();
-  dlg.showModal();
+/** Importar extratos: vários arquivos de uma vez (js/importar.js). */
+function importarExtratos({ ano, mes } = {}) {
+  abrirImportacaoLote({
+    S, mi, esc, fmtBRL, toast, render, MESES_CURTO, sentidoDe, prefs, detectarTransferencia, tipoClasseDe,
+    sugerirClasse, detectarParcela, virarTransferencia, semClasse, receitasSemClasse,
+    salvarMeusNomes: async (nomes) => { S.data.prefs[S.perfilId] = await S.store.savePrefs(S.perfilId, { ...prefs(), meus_nomes: nomes }); },
+  }, { ano, mes });
 }
 
 /* ===================================================== contas e saldos */
@@ -2529,7 +2311,7 @@ function blocoPrimeirosPassos() {
     [temContas, 'Cadastrar as contas do banco', 'Ex.: "Santander pessoal" e "Santander Empresas".', '<a class="btn" href="#/ajustes">Cadastrar contas</a>'],
     [temCartoes, 'Cadastrar os cartões de crédito', 'Com o dia de fechamento e de vencimento da fatura.', '<a class="btn" href="#/ajustes">Cadastrar cartões</a>'],
     [temClasses, 'Escolher as categorias de gasto', 'Comece pelas sugeridas; dá para mudar depois.', '<a class="btn" href="#/ajustes#classes">Categorias</a>'],
-    [false, 'Importar o primeiro extrato', 'O PDF do extrato da conta ou da fatura do cartão. O site lê e organiza.', '<button class="btn primario" data-a="importar-mes">Importar extrato</button>'],
+    [false, 'Importar o primeiro extrato', 'O PDF do extrato da conta ou da fatura do cartão. O site lê e organiza.', '<button class="btn primario" data-a="importar-mes">Importar extratos</button>'],
   ];
   const feitos = passos.filter((p) => p[0]).length;
   const pct = Math.round((feitos / passos.length) * 100);
@@ -2967,7 +2749,7 @@ function renderResumo(main, ano, mes) {
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/mes', `
       <a class="btn" href="#/calendario/${ano}/${mes}">${ICON.calendario}<span>Calendário</span></a>
-      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`)}
+      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extratos</span></button>`)}
 
     ${pend || nConf ? `<div class="faixa-aviso">${ICON.classificar}
       <span>${[pend ? `${pend} ${pend === 1 ? 'gasto' : 'gastos'} sem categoria` : '', nConf ? `${nConf} ${nConf === 1 ? 'item' : 'itens'} para conferir` : ''].filter(Boolean).join(' · ')}</span>
@@ -3501,7 +3283,7 @@ function renderCartoes(main, ano, mes) {
   const controle = ehControle();
   if (controle) return renderCartoesMF(main, ano, mes);
   const acoes = controle
-    ? `<button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`
+    ? `<button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extratos</span></button>`
     : `<button class="btn primario" data-a="editar">${ICON.editar}<span>Lançar / editar mês</span></button>`;
   if (!todas.length) {
     main.innerHTML = `${cabecalhoMes(ano, mes, '#/cartoes', '')}
@@ -3700,10 +3482,11 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
   }
 
   main.innerHTML = `
-    ${cabecalhoMes(ano, mes, '#/categorias', '<a class="btn primario" href="#/ajustes#classes">' + ICON.mais + '<span>Nova categoria</span></a>', `/${aba}`)}
+    ${cabecalhoMes(ano, mes, '#/categorias', `${aba !== 'contas' ? `<button type="button" class="btn" data-a="sugeridas" data-tipo="${tipo}" title="Cria o que faltar do modelo da família; não duplica nem apaga nada">${mi('auto_awesome')}<span>Completar com o modelo</span></button>` : ''}<a class="btn primario" href="#/ajustes#classes">${ICON.mais}<span>Nova categoria</span></a>`, `/${aba}`)}
     <nav class="mf-abas" role="tablist">${Object.entries(ABAS_CAT).map(([k, n]) => `<a role="tab" href="#/categorias/${ano}/${mes}/${k}" class="${aba === k ? 'ativo' : ''} ${k === 'contas' ? 'outros' : k}" aria-selected="${aba === k}">${n}</a>`).join('')}</nav>
     ${corpo}`;
 
+  bindSemClasses(main);
   main.querySelectorAll('tr[data-sel]').forEach((tr) => {
     const escolher = () => { S.catSel = tr.dataset.sel; render(); };
     tr.addEventListener('click', (e) => { if (!e.target.closest('button, a')) escolher(); });
@@ -4685,7 +4468,7 @@ function renderConta(main, ano, mes, id) {
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/contas', `
       <a class="btn" href="#/contas/${ano}/${mes}">${mi('chevron_left')}<span>Contas</span></a>
-      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extrato</span></button>`, `/${id}`)}
+      <button class="btn primario" data-a="importar-mes">${ICON.upload}<span>Importar extratos</span></button>`, `/${id}`)}
     <h1 class="mf-titulo-pag">Detalhes da conta</h1>
     <div class="mf-detalhe">
       <div class="mf-det-esq">
@@ -4730,7 +4513,7 @@ function renderConta(main, ano, mes, id) {
       </section>
     </div>`;
 
-  const acoes = { ajustar: () => abrirConta(cat), importar: () => abrirImportacao({ ano, mes }) };
+  const acoes = { ajustar: () => abrirConta(cat), importar: () => importarExtratos({ ano, mes }) };
   main.querySelectorAll('[data-atalho]').forEach((b) => b.addEventListener('click', () => acoes[b.dataset.atalho]?.()));
   main.querySelector('[data-a="editar-conta"]').addEventListener('click', () => abrirConta(cat));
   const busca = main.querySelector('[data-ext="busca"]');
@@ -4759,20 +4542,26 @@ function cardSemClasses(tipo = 'despesa') {
   return tipo === 'receita'
     ? `<section class="card destaque-acao">
     <h2>Crie as categorias de receita</h2>
-    <p class="sub">Dizem <b>de onde veio</b> o dinheiro: Vendas / clientes, Salário, Rendimentos… Comece com as sugeridas e ajuste depois em Ajustes.</p>
-    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="receita">Criar categorias de receita sugeridas</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
+    <p class="sub">Dizem <b>de onde veio</b> o dinheiro: Clientes e serviços, Rendimentos, Reembolsos… Comece com o modelo e ajuste depois.</p>
+    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="receita">Usar o modelo de receitas</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
   </section>`
     : `<section class="card destaque-acao">
     <h2>Crie as categorias de gasto</h2>
-    <p class="sub">Categorias dizem <b>com o quê</b> o dinheiro foi gasto (Funcionários, Assinaturas, Telefone…), independente da conta.
-      Comece com as sugeridas e ajuste depois em Ajustes.</p>
-    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="despesa">Criar categorias sugeridas</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
+    <p class="sub">Categorias dizem <b>com o quê</b> o dinheiro foi gasto, independente da conta. O modelo da família já vem com
+      13 categorias e as subcategorias (Moradia/Família › Luz, Mercado…; Pagamentos Funcionários › cada pessoa; Fornecedores › cada empresa).
+      Com elas o site já reconhece muitos gastos sozinho. Dá para editar depois.</p>
+    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="despesa">Usar o modelo da família</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
   </section>`;
 }
 function bindSemClasses(main) {
   main.querySelectorAll('[data-a="sugeridas"]').forEach((b) => b.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
-    try { await criarClassesSugeridas(b.dataset.tipo || 'despesa'); toast('Categorias criadas.'); render(); } catch (ex) { toast(ex.message, 'erro'); b.disabled = false; }
+    b.classList.add('ocupado');
+    try {
+      const n = await criarClassesSugeridas(b.dataset.tipo || 'despesa');
+      toast(n ? `${n} categorias e subcategorias criadas.` : 'Todas as categorias do modelo já existem.');
+      render();
+    } catch (ex) { toast(ex.message, 'erro'); b.disabled = false; b.classList.remove('ocupado'); }
   }));
 }
 
@@ -4802,8 +4591,15 @@ function renderClassificar(main, ano, mes) {
   }
   const problemas = conferir(prefixo);
   const grupos = [...mapa.entries()]
-    .map(([base, ls]) => ({ base, ls, total: ls.reduce((s, l) => s + l.valor, 0) }))
+    .map(([base, ls]) => {
+      // sugestão do classificador (parecido com algo já classificado, palavra do banco...): um clique confirma
+      const conta = S.data.categorias.find((c) => c.id === ls[0].categoria_id);
+      const sug = sugerirClasse(ls[0].descricao, tipo, ls[0].escopo || escopoDaConta(conta));
+      return { base, ls, total: ls.reduce((s, l) => s + l.valor, 0), sug: sug.classe_id && classePorId(sug.classe_id) ? sug : null };
+    })
     .sort((a, b) => b.total - a.total);
+  const comSugestao = grupos.filter((g) => g.sug);
+  const POR_SUG = { regra: 'por uma regra', historico: 'igual a um lançamento anterior', nome: 'o nome está na descrição', parecido: 'parecido com um já classificado', palavra: 'pela descrição do banco' };
   const cl = arvoreClasses(tipo);
   const catPorId = new Map(S.data.categorias.map((c) => [c.id, c]));
 
@@ -4812,6 +4608,9 @@ function renderClassificar(main, ano, mes) {
       <div class="seg" role="group" aria-label="Gastos ou receitas">${Object.entries(TIPOS_CLASSE).map(([k, t]) => `<button data-tipo-classe="${k}" class="${tipo === k ? 'ativo' : ''}" aria-pressed="${tipo === k}">${t}</button>`).join('')}</div>
       <button class="btn" data-a="aplicar-regras" title="Usa as regras salvas nos lançamentos ainda sem categoria">Aplicar regras</button>
       <a class="btn" href="#/graficos/${ano}/${mes}">${ICON.grafico}<span>Ver gráficos</span></a>`)}
+    ${comSugestao.length > 1 ? `<section class="card sug-todas"><div>${mi('auto_awesome')}<span><b>${comSugestao.length} grupos já têm sugestão</b>
+      <small>${comSugestao.reduce((n, g) => n + g.ls.length, 0)} ${nomeItem(2)}. Confira abaixo e confirme um por um, ou todos de uma vez.</small></span></div>
+      <button type="button" class="btn primario" data-a="confirmar-todas">Confirmar todas</button></section>` : ''}
 
     ${!cl.length ? cardSemClasses(tipo) : ''}
 
@@ -4854,9 +4653,28 @@ function renderClassificar(main, ano, mes) {
               `<label><input type="radio" name="lado-${gi}" value="${v}" ${v === '' ? 'checked' : ''}><span>${t}</span></label>`).join('')}
           </div>
         </div>
-        <div class="chips">
-          ${cl.map((c) => `<button type="button" class="chip ${c.nivel ? 'sub' : ''}" data-classe="${c.id}" style="--cor:${c.cor}" title="${esc(nomeClasse(c))}"><i></i>${c.nivel ? '↳ ' : ''}${esc(c.nome)}${c.escopo_padrao ? `<small>${LADO[c.escopo_padrao]}</small>` : ''}</button>`).join('')}
-        </div>
+        ${g.sug ? `<div class="grupo-sugestao">
+          ${iconeCat(classePorId(g.sug.classe_id), 'mini')}
+          <span>Sugestão: <b>${esc(nomeClasse(classePorId(g.sug.classe_id)))}</b><small>${POR_SUG[g.sug.por] || ''}</small></span>
+          <button type="button" class="btn primario" data-confirmar="${g.sug.classe_id}">${mi('check')}<span>Confirmar</span></button>
+        </div>` : ''}
+        ${(() => {
+          // Só as categorias principais; as subcategorias abrem ao clicar (a da sugestão já vem aberta)
+          const raizes = cl.filter((c) => !c.nivel);
+          const subsDe = (r) => cl.filter((c) => c.nivel && c.pai_id === r.id);
+          const sugRaiz = g.sug ? (classePorId(g.sug.classe_id)?.pai_id || g.sug.classe_id) : null;
+          const lado = (c) => (c.escopo_padrao ? `<small>${LADO[c.escopo_padrao]}</small>` : '');
+          return `<div class="chips">${raizes.map((r) => {
+            const tem = subsDe(r).length > 0;
+            return `<button type="button" class="chip ${sugRaiz === r.id ? 'sugerido' : ''}" ${tem ? `data-abre="${r.id}" aria-expanded="${sugRaiz === r.id}"` : `data-classe="${r.id}"`}
+              style="--cor:${r.cor}"><i></i>${esc(r.nome)}${lado(r)}${tem ? mi('expand_more') : ''}</button>`;
+          }).join('')}</div>
+          ${raizes.filter((r) => subsDe(r).length).map((r) => `<div class="chips chips-sub" data-de="${r.id}" ${sugRaiz === r.id ? '' : 'hidden'}>
+            <span class="chips-sub-tit">${esc(r.nome)} ›</span>
+            ${subsDe(r).map((c) => `<button type="button" class="chip sub ${g.sug?.classe_id === c.id ? 'sugerido' : ''}" data-classe="${c.id}" style="--cor:${c.cor}" title="${esc(nomeClasse(c))}"><i></i>${esc(c.nome)}</button>`).join('')}
+            <button type="button" class="chip sub so-cat" data-classe="${r.id}" style="--cor:${r.cor}"><i></i>Só ${esc(r.nome)}</button>
+          </div>`).join('')}`;
+        })()}
         <div class="grupo-pe">
           <label class="check-linha"><input type="checkbox" data-lembrar checked> Lembrar: sempre que a descrição tiver
             <input class="regra-texto" data-texto value="${esc(g.base)}" aria-label="Texto da regra"></label>
@@ -4876,12 +4694,31 @@ function renderClassificar(main, ano, mes) {
     if (!alvo.length) { toast(`Nenhum${tipo === 'receita' ? 'a receita' : ' gasto'} sem categoria combina com as regras salvas.`); return; }
     try {
       for (const { l, r } of alvo) await classificar([l.id], r.classe_id, r.escopo || null, null);
-      toast(`${alvo.length} ${nomeItem(alvo.length)} classificados pelas regras.`);
+      const extra = await aplicarAprendizado();
+      toast(`${alvo.length} ${nomeItem(alvo.length)} classificados pelas regras${textoAprendeu(extra)}.`);
       render();
     } catch (e) { toast(e.message, 'erro'); }
   });
+  main.querySelector('[data-a="confirmar-todas"]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true; b.classList.add('ocupado');
+    try {
+      let n = 0;
+      for (const g of comSugestao) { await classificar(g.ls.map((l) => l.id), g.sug.classe_id, null, null); n += g.ls.length; }
+      const extra = await aplicarAprendizado();
+      toast(`${n} ${nomeItem(n)} classificados pelas sugestões${textoAprendeu(extra)}.`);
+      render();
+    } catch (ex) { b.disabled = false; b.classList.remove('ocupado'); toast(ex.message, 'erro'); }
+  });
   main.querySelectorAll('.grupo').forEach((card) => {
     const g = grupos[Number(card.dataset.g)];
+    card.querySelector('[data-confirmar]')?.addEventListener('click', (e) => card.querySelector(`[data-classe="${e.currentTarget.dataset.confirmar}"]`)?.click());
+    card.querySelectorAll('[data-abre]').forEach((b) => b.addEventListener('click', () => {
+      const abrir = b.getAttribute('aria-expanded') !== 'true';
+      card.querySelectorAll('[data-abre]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+      card.querySelectorAll('.chips-sub').forEach((x) => { x.hidden = true; });
+      if (abrir) { b.setAttribute('aria-expanded', 'true'); card.querySelector(`.chips-sub[data-de="${b.dataset.abre}"]`).hidden = false; }
+    }));
     card.querySelectorAll('[data-classe]').forEach((b) => b.addEventListener('click', async () => {
       const marcados = card.querySelectorAll('[data-id]').length
         ? [...card.querySelectorAll('[data-id]:checked')].map((x) => x.dataset.id)
@@ -4893,8 +4730,9 @@ function renderClassificar(main, ano, mes) {
       card.classList.add('saindo');
       try {
         await classificar(marcados, b.dataset.classe, lado, lembrar ? texto : null);
+        const extra = await aplicarAprendizado();
         const c = classePorId(b.dataset.classe);
-        toast(`${marcados.length} → ${nomeClasse(c)}${lado ? ` · ${LADO[lado]}` : c?.escopo_padrao ? ` · ${LADO[c.escopo_padrao]}` : ''}${lembrar ? ' · regra salva' : ''}`);
+        toast(`${marcados.length} → ${nomeClasse(c)}${lado ? ` · ${LADO[lado]}` : c?.escopo_padrao ? ` · ${LADO[c.escopo_padrao]}` : ''}${lembrar ? ' · regra salva' : ''}${textoAprendeu(extra)}`);
         render();
       } catch (e) { card.classList.remove('saindo'); toast(e.message, 'erro'); }
     }));
@@ -6034,7 +5872,7 @@ function renderAjuda(main) {
   const rotina = controle
     ? `<ol class="passos curtos">
         <li>Baixe no banco o <b>PDF</b> (ou OFX) do mês de cada conta e a <b>fatura</b> de cada cartão.</li>
-        <li><b>Transações → Importar extrato</b>: um arquivo por vez, escolhendo a conta. O site confere os saldos e não repete nada.</li>
+        <li><b>Transações → Importar extratos</b>: pode mandar vários arquivos de uma vez (o ano inteiro, PF e empresa). O site reconhece a conta, confere os saldos, não repete nada e já classifica o que tiver certeza.</li>
         <li><b>Classificar</b>: um clique por grupo de gastos parecidos. Do 2º mês em diante quase tudo já vem classificado.</li>
         <li>Pronto: veja o <b>Início</b>, os <b>Gráficos</b> e, para procurar um gasto, <b>Buscar e relatórios</b>.</li>
       </ol>`
