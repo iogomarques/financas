@@ -22,3 +22,7 @@ Modo da tela: *Operar* — precisão e contenção, não efeito.
 ## Estrutura
 - Computador: menu lateral → Início, Transações, Contas, Cartões, Classificar · **Relatórios** (Gráficos, Categorias, Calendário, Ano, Todos os anos) · **Sistema** (Ajustes, Ajuda, Sincronizar).
 - Celular: barra inferior com Início, Transações, Cartões, Gráficos e **Mais** (folha com as outras telas e o tema).
+- Início no celular: ordem própria (`ORDEM_CELULAR` em `js/app.js`): Visão geral (grade 2×2) → Saldo → Avisos → Últimas despesas → Cartões → Contas → gráficos. Vale enquanto a pessoa não salva a própria ordem em "Configurar resumo".
+
+## Marca
+- Dentro do site o logo é o selo `LOGO()` ("MQ$" em dourado, fonte do site). O ícone do app/aba (`icons/icon.svg`, PNGs) continua o desenho 3D.

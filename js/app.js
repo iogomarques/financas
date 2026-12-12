@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212133840';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212133840';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212133840';
-import { lerPlanilha } from './importer.js?v=20261212133840';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212133840';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212133840';
-import { ILUSTRA } from './ilustra.js?v=20261212133840';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212134103';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212134103';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212134103';
+import { lerPlanilha } from './importer.js?v=20261212134103';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212134103';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212134103';
+import { ILUSTRA } from './ilustra.js?v=20261212134103';
 
 const app = document.getElementById('app');
 const S = {
@@ -493,6 +493,9 @@ function mesPadrao() {
   return { ano: Math.floor(n / 100), mes: n % 100 };
 }
 
+/** Selo da marca (redesign 2026-12): "MQ$" na fonte do site, no lugar do logo 3D. */
+const LOGO = (tam = '') => `<i class="logo-mq ${tam}" aria-hidden="true">MQ<span>$</span></i>`;
+
 function rota() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
   if (h[0] === 'ano') return { view: 'ano', ano: Number(h[1]) || anoAtual(), aba: h[2] === 'planilha' ? 'planilha' : 'resumo' };
@@ -595,6 +598,8 @@ async function boot() {
   });
   if (S.user) await carregar();
   window.addEventListener('hashchange', render);
+  // Ao girar a tela / mudar a largura: o Início troca entre ordem de celular e duas colunas
+  window.matchMedia('(max-width: 900px)').addEventListener?.('change', () => { if (S.user && rota().view === 'mes') render(); });
   render();
 }
 
@@ -644,7 +649,7 @@ function shell(r) {
   // Contador do menu (modo controle): gastos sem categoria + itens para conferir
   const pendentes = controle && S.user && S.autorizado !== false ? semClasse(S.data.lancamentos).length + conferir().length : 0;
   const email = S.user?.email || '';
-  const marca = `<div class="marca"><button type="button" class="menu-alternar" data-a="menu-compacto" aria-label="Recolher ou abrir o menu" title="Recolher menu">${ICON.menu}</button><img src="icons/icon.svg?v=mqs" alt="" width="38" height="38">
+  const marca = `<div class="marca"><button type="button" class="menu-alternar" data-a="menu-compacto" aria-label="Recolher ou abrir o menu" title="Recolher menu">${ICON.menu}</button>${LOGO()}
     <span>Finanças Marques<small>Modo ${MODOS[modo()].nome.toLowerCase()}</small></span></div>`;
   // Menu (redesign 2026-12): dia a dia em cima, "Relatórios" no meio, utilidades embaixo.
   // No celular a barra inferior mostra só 4 telas + "Mais" (folha com o menu inteiro).
@@ -906,7 +911,7 @@ function renderLogin(modo = 'entrar') {
   app.innerHTML = `
   <div class="login">
     <form class="card login-card">
-      <div class="marca grande"><img src="icons/icon.svg?v=mqs" alt="" width="56" height="56"><span>Finanças Marques</span></div>
+      <div class="marca grande">${LOGO('grande')}<span>Finanças Marques</span></div>
       ${modo === 'entrar' && contasOutras().length ? `<div class="login-contas">
         <p class="sub">Entrar com uma conta já usada neste aparelho:</p>
         ${listaContas(contasOutras(), false)}
@@ -962,7 +967,7 @@ function renderSemAcesso() {
   app.innerHTML = `
   <div class="login">
     <div class="card login-card">
-      <div class="marca grande"><img src="icons/icon.svg?v=mqs" alt="" width="56" height="56"><span>Finanças Marques</span></div>
+      <div class="marca grande">${LOGO('grande')}<span>Finanças Marques</span></div>
       <h1>Conta sem acesso</h1>
       <p class="sub">Você entrou como <b>${esc(S.user.email || '')}</b>, mas esta conta ainda não foi liberada para o site de finanças.</p>
       <p class="sub">Código da conta (para liberar o acesso):</p>
@@ -2360,7 +2365,16 @@ function ordenarBlocos(defs, cfg) {
   return ordem.map((i) => defs.find((d) => d.id === i));
 }
 /** Monta as duas colunas com os quadros visíveis; saldo + gráfico lado a lado quando ficam juntos. */
-function montarColunas(defs, cfg) {
+// Celular (uma coluna só): os números do mês primeiro, listas e gráficos depois.
+// Vale enquanto a pessoa não escolhe a própria ordem em "Configurar resumo".
+const ORDEM_CELULAR = ['visao', 'saldo', 'avisos', 'ultDesp', 'cartoes', 'contas', 'catDesp', 'evolucao', 'ultRec', 'catRec', 'busca', 'doze', 'recorrencia', 'saude'];
+const ehCelular = () => window.matchMedia('(max-width: 900px)').matches;
+function montarColunas(defs, cfg, celular = false) {
+  if (celular && !cfg.ordem.length) {
+    const pos = (id) => { const i = ORDEM_CELULAR.indexOf(id); return i < 0 ? 99 : i; };
+    const vis = defs.filter((d) => !cfg.ocultos.includes(d.id)).sort((a, b) => pos(a.id) - pos(b.id));
+    return { principal: vis.map((d) => d.html()).join(''), lateral: '' };
+  }
   const vis = ordenarBlocos(defs, cfg).filter((d) => !cfg.ocultos.includes(d.id));
   const col = (nome) => {
     const lista = vis.filter((d) => d.col === nome);
@@ -2587,7 +2601,7 @@ const SUGESTOES_BUSCA = ['Quanto gastei com mercado este mês?', 'Maiores despes
 function blocoBusca() {
   return `<section class="card mf-busca">
     <form class="mf-busca-form" role="search">
-      <img class="mf-busca-logo" src="icons/icon.svg?v=mqs" alt="" width="26" height="26">
+      ${LOGO('mini')}
       <input type="search" name="q" placeholder="Pesquisar no Finanças Marques" autocomplete="off" aria-label="Pesquisar" value="${esc(S.buscaTxt || '')}">
       <button type="submit" class="mf-ic mf-brilho" aria-label="Pesquisar">${ICON.brilho}</button>
     </form>
@@ -2748,7 +2762,7 @@ function renderResumo(main, ano, mes) {
     { id: 'recorrencia', col: 'lateral', nome: 'Despesas por recorrência', desc: 'Fixas, parceladas e variáveis', html: () => `<section class="card"><div class="mf-cab"><h2>Despesas por recorrência</h2>${menuQuadro('recorrencia')}</div>${recs.length ? `<div class="mf-lado-lista">${recs.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${totDesp ? Math.round((x.v / totDesp) * 100) : 0}%</small></div>`).join('')}</div>` : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b></div>`}</section>` },
     { id: 'saude', col: 'lateral', nome: 'Saúde financeira', desc: 'Nota de 0 a 100 dos últimos 3 meses', html: () => { const sd = saudeFinanceira(ano, mes); return `<section class="card"><div class="mf-cab"><h2>Saúde financeira</h2><div class="mf-cab-acoes"><a class="mf-cab-ic" href="#/graficos/${ano}/${mes}/outros" aria-label="Abrir em Gráficos">${ICON.abrir}</a>${menuQuadro('saude')}</div></div><div class="mf-saude-topo"><div class="mf-nota ${sd.cls}"><strong>${sd.nota}</strong><small>de 100</small></div><div><span class="mf-tag ${sd.cls === 'boa' ? 'ok' : 'ruim'}">${sd.rotulo}</span><p class="sub">${sd.destaque.texto}</p></div></div></section>`; } },
   ];
-  const colunas = montarColunas(defs, cfg);
+  const colunas = montarColunas(defs, cfg, ehCelular());
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/mes', `
@@ -2763,7 +2777,7 @@ function renderResumo(main, ano, mes) {
 
     <div class="mf-grid">
       <div class="mf-principal">${colunas.principal}</div>
-      <aside class="mf-lateral">${colunas.lateral}</aside>
+      ${colunas.lateral ? `<aside class="mf-lateral">${colunas.lateral}</aside>` : ''}
     </div>
     ${botaoConfigResumo()}`;
 

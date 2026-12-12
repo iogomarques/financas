@@ -2077,3 +2077,34 @@ h2.secao::before { display: none; }
 @media (max-width: 560px) { .kpi strong { font-size: clamp(1.05rem, 5vw, 1.3rem); } .kpi { padding: .9rem; } }
 .kpi-ic { border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
 .kpi-ic .mi { font-size: 21px; }
+
+/* Selo da marca "MQ$" (substitui o logo 3D dentro do site) */
+.logo-mq {
+  flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+  background: var(--accent); color: var(--accent-ink);
+  font-style: normal; font-weight: 650; font-size: .78rem; letter-spacing: -.04em; line-height: 1;
+}
+.logo-mq span { font-weight: 500; opacity: .8; margin-inline-start: .5px; }
+.logo-mq.grande { width: 52px; height: 52px; border-radius: 13px; font-size: 1.15rem; }
+.logo-mq.mini { width: 26px; height: 26px; border-radius: 7px; font-size: .62rem; }
+.topo .logo-mq { width: 32px; height: 32px; }
+@media (min-width: 901px) {
+  .lateral .marca { padding-left: 2.6rem; }
+  .layout.compacto .lateral .marca { padding: 0 0 .6rem; }
+}
+
+/* Início no celular: Visão geral em grade 2×2 compacta */
+@media (max-width: 560px) {
+  .vg-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .vg-grade .vg { flex-direction: column; gap: .5rem; padding: .85rem .8rem; }
+  .vg-grade .vg .vg-icone { width: 32px; height: 32px; }
+  .vg-grade .vg .vg-icone .mi { font-size: 19px; }
+  .vg-grade .vg strong { font-size: 1.02rem; letter-spacing: -.025em; }
+  .vg-grade .vg span:not(.mi):not(.vg-icone) { font-size: .78rem; }
+  .vg-grade .vg .vg-seta { display: none; }
+}
+.logo-mq { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+@media (min-width: 901px) {
+  .lateral .marca { padding-left: 2.3rem; gap: .5rem; }
+  .lateral .logo-mq { width: 32px; height: 32px; font-size: .74rem; }
+}
