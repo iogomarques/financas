@@ -31,8 +31,16 @@ Bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca: lo
 - Novas regras visuais vão nos tokens ou nas camadas do fim do CSS (REDESIGN 2026-12, SITE COLORIDO e
   ESTILO MINHAS FINANÇAS — a última vale sobre as outras).
 
+- Interação (camada "interações 2026-12-12" no CSS): botões e cartões clicáveis afundam no clique (`scale(.96)`/`.985`);
+  troca de tela entra suave (`main.entrando`); janelas abrem com leve zoom; `instalarIndicadorRede()` mostra a
+  barrinha `.carregando-topo` e põe `.ocupado` (rodinha) no botão clicado enquanto a nuvem responde. Tudo
+  desligado com `prefers-reduced-motion`.
+- Ícone dentro de círculo (`.ic-cat`, `.avatar-conta`) é sempre centralizado com `place-items: center`; ao
+  alinhar texto de tabela à esquerda, não aplique a regra nos círculos.
+- Valor negativo nunca separa o "-" do número: `fmtBRL` usa um "word joiner" (U+2060) depois do sinal.
+
 ## Estrutura
-- Computador: menu lateral → Início, Transações, Contas, Cartões, Classificar · **Relatórios** (Gráficos, Categorias, Calendário, Ano, Todos os anos) · **Sistema** (Ajustes, Ajuda, Sincronizar).
+- Computador: menu lateral → Início, Transações, Contas, Cartões, Classificar · **Relatórios** (Buscar e relatórios, Gráficos, Categorias, Calendário, Ano, Todos os anos) · **Sistema** (Ajustes, Ajuda, Sincronizar).
 - Celular: barra inferior com Início, Transações, Cartões, Gráficos e **Mais** (folha com as outras telas e o tema).
 - Início no celular: ordem própria (`ORDEM_CELULAR`): Visão geral (grade 2×2) → Saldo → Avisos → Últimas despesas → Cartões → Contas → gráficos. Vale enquanto a pessoa não salva a própria ordem em "Configurar resumo".
 

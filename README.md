@@ -18,8 +18,11 @@ organização 15% / 6× / 70%).
 - Multiusuário pronto: cada conta só enxerga os próprios dados (Row Level Security).
 - Sem Supabase configurado, roda em **modo local** (dados só no navegador) — útil para testar.
 - Dois modos de uso: **Organização** (igual à planilha) e **Controle** (extratos, cartões e categorias).
-- Telas: Início, Transações, Contas, Cartões, Classificar · Relatórios (Gráficos, Categorias, Calendário,
-  Ano, Todos os anos) · Ajustes e Ajuda. No celular: barra com Início, Transações, Cartões, Gráficos e **Mais**.
+- Telas: Início, Transações, Contas, Cartões, Classificar · Relatórios (**Buscar e relatórios**, Gráficos,
+  Categorias, Calendário, Ano, Todos os anos) · Ajustes e Ajuda.
+- **Buscar e relatórios** (`#/relatorios`): procura transações por palavra, período, tipo, contas/cartões,
+  categorias, pessoal/empresa e faixa de valor; agrupa por categoria, conta, mês, dia, descrição ou
+  pessoal × empresa; mostra gráfico, resumo e lista, e exporta para Excel (CSV) ou imprime. No celular: barra com Início, Transações, Cartões, Gráficos e **Mais**.
 - Importa extratos e faturas em OFX, CSV e PDF direto no navegador (o arquivo não sai do aparelho).
 
 ## Estrutura

@@ -5,7 +5,8 @@ const dec = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFr
 
 export function fmtBRL(v) {
   if (v === null || v === undefined || Number.isNaN(v)) return '—';
-  return brl.format(v);
+  // "-R$ 1.234,56": o sinal nunca fica numa linha e o valor na outra (U+2060 impede a quebra depois do "-")
+  return brl.format(v).replace(/^-/, '-\u2060');
 }
 
 export function fmtNum(v) {

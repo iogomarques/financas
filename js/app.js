@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212143436';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212143436';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212143436';
-import { lerPlanilha } from './importer.js?v=20261212143436';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212143436';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212143436';
-import { ILUSTRA } from './ilustra.js?v=20261212143436';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212150812';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212150812';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212150812';
+import { lerPlanilha } from './importer.js?v=20261212150812';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212150812';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212150812';
+import { ILUSTRA } from './ilustra.js?v=20261212150812';
 
 const app = document.getElementById('app');
 const S = {
@@ -507,6 +507,7 @@ function rota() {
   if (h[0] === 'ano') return { view: 'ano', ano: Number(h[1]) || anoAtual(), aba: h[2] === 'planilha' ? 'planilha' : 'resumo' };
   if (h[0] === 'ajustes') return { view: 'ajustes' };
   if (h[0] === 'ajuda') return { view: 'ajuda' };
+  if (h[0] === 'relatorios') return { view: 'relatorios' };
   if (h[0] === 'geral') return { view: 'geral' };
   const ano = Number(h[1]), mes = Number(h[2]);
   if (['lancamentos', 'classificar', 'cartoes', 'contas', 'calendario', 'graficos'].includes(h[0])) {
@@ -649,7 +650,8 @@ const pluginCoresVisiveis = {
       for (const k of ['backgroundColor', 'borderColor', 'pointBackgroundColor']) {
         if (k === 'borderColor' && rosca) continue; // a borda da rosca é a cor do fundo (separação)
         const v = ds[k];
-        if (Array.isArray(v)) ds[k] = k === 'backgroundColor' ? coresDistintas(v.map(corVisivel)) : v.map(corVisivel);
+        // mesmaCor: barras de tempo (mês a mês) usam de propósito a mesma cor em todas
+        if (Array.isArray(v)) ds[k] = k === 'backgroundColor' && !ds.mesmaCor ? coresDistintas(v.map(corVisivel)) : v.map(corVisivel);
         else if (typeof v === 'string') ds[k] = corVisivel(v);
       }
       if (!Array.isArray(ds.data) || ds.data.some((x) => x !== null && typeof x === 'object')) continue;
@@ -666,6 +668,8 @@ const pluginCoresVisiveis = {
 function prepararGraficos() {
   if (!window.Chart || window.Chart._coresVisiveis) return;
   window.Chart.register(pluginCoresVisiveis);
+  // Números dos eixos sempre no formato brasileiro (1.500.000), qualquer que seja o idioma do navegador
+  window.Chart.defaults.locale = 'pt-BR';
   window.Chart._coresVisiveis = true;
 }
 
@@ -724,7 +728,44 @@ async function conferirVersao() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') conferirVersao(); });
 
+/* Carregamento visível: enquanto houver pedido aberto à nuvem (Supabase), aparece a barrinha no topo
+   e o botão de salvar que a pessoa acabou de clicar mostra que está trabalhando (e não aceita 2º clique). */
+function instalarIndicadorRede() {
+  if (window.__indicadorRede) return;
+  window.__indicadorRede = true;
+  let abertos = 0, botao = null, quando = 0, t;
+  const barra = document.createElement('div');
+  barra.className = 'carregando-topo';
+  barra.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(barra);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button[type="submit"], .btn.primario, [data-a="sincronizar"]');
+    if (b) { botao = b; quando = Date.now(); }
+  }, true);
+  const ligar = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if (abertos <= 0) return;
+      barra.classList.add('on');
+      if (botao?.isConnected && Date.now() - quando < 3000) botao.classList.add('ocupado');
+    }, 120);
+  };
+  const desligar = () => {
+    if (abertos > 0) return;
+    clearTimeout(t);
+    barra.classList.remove('on');
+    document.querySelectorAll('.ocupado').forEach((b) => b.classList.remove('ocupado'));
+    botao = null;
+  };
+  const original = window.fetch.bind(window);
+  window.fetch = (...args) => {
+    abertos += 1; ligar();
+    return original(...args).finally(() => { abertos -= 1; desligar(); });
+  };
+}
+
 async function boot() {
+  instalarIndicadorRede();
   setTimeout(conferirVersao, 3000);
   S.filtro = lerFiltro();
   try {
@@ -771,6 +812,10 @@ function render() {
   const r = rota();
   app.innerHTML = shell(r);
   const main = app.querySelector('main');
+  // Troca de tela com uma entrada suave (só quando muda a tela/aba, não a cada atualização da mesma)
+  const chaveTela = `${r.view}|${r.aba || ''}|${r.id || ''}`;
+  if (S.ultimaTela && S.ultimaTela !== chaveTela) main.classList.add('entrando');
+  S.ultimaTela = chaveTela;
   if (r.view === 'mes') (ehControle() ? renderResumo : renderMes)(main, r.ano, r.mes);
   else if (r.view === 'contas') (r.id ? renderConta(main, r.ano, r.mes, r.id) : renderContas(main, r.ano, r.mes));
   else if (r.view === 'cartoes') (r.id && ehControle() ? renderCartao(main, r.ano, r.mes, r.id) : renderCartoes(main, r.ano, r.mes));
@@ -782,12 +827,13 @@ function render() {
   else if (r.view === 'geral') renderGeral(main);
   else if (r.view === 'ano') renderAno(main, r.ano, r.aba);
   else if (r.view === 'ajuda') renderAjuda(main);
+  else if (r.view === 'relatorios') renderRelatorios(main);
   else renderAjustes(main);
   bindShell(r);
 }
 
 /** Cor de cada tela no menu (site colorido): o ícone leva a cor; a tela aberta ganha o fundo dela. */
-const TOM_MENU = { mes: 'azul', lancamentos: 'verde', contas: 'ciano', cartoes: 'roxo', classificar: 'laranja', graficos: 'rosa',
+const TOM_MENU = { mes: 'azul', lancamentos: 'verde', contas: 'ciano', cartoes: 'roxo', classificar: 'laranja', graficos: 'rosa', relatorios: 'laranja',
   categorias: 'amarelo', calendario: 'vermelho', ano: 'azul', geral: 'verde', ajustes: 'cinza', ajuda: 'ciano' };
 
 function shell(r) {
@@ -813,6 +859,7 @@ function shell(r) {
         ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões', ICON.cartao)}
         ${item(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, badge, 'so-desktop')}
         <span class="nav-titulo nav-sep">Relatórios</span>
+        ${item('#/relatorios', 'relatorios', 'Buscar e relatórios', ICON.relatorio, '', 'so-desktop')}
         ${item(`#/graficos${sufixoMes}`, 'graficos', 'Gráficos', ICON.grafico)}
         ${item(`#/categorias${sufixoMes}`, 'categorias', 'Categorias', ICON.categorias, '', 'so-desktop')}
         ${item(`#/calendario${sufixoMes}`, 'calendario', 'Calendário', ICON.calendario, '', 'so-desktop')}
@@ -825,6 +872,7 @@ function shell(r) {
     : `${item(`#/mes${sufixoMes}`, 'mes', 'Visão do mês', ICON.mes)}
         ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões', ICON.cartao)}
         <span class="nav-titulo nav-sep">Relatórios</span>
+        ${S.data.lancamentos.length ? item('#/relatorios', 'relatorios', 'Buscar e relatórios', ICON.relatorio, '', 'so-desktop') : ''}
         ${item(`#/graficos${sufixoMes}`, 'graficos', 'Gráficos', ICON.grafico)}
         ${item(`#/ano/${ano}`, 'ano', 'Ano', ICON.ano)}
         ${item('#/geral', 'geral', 'Todos os anos', ICON.geral, '', 'so-desktop')}
@@ -835,11 +883,11 @@ function shell(r) {
   const link = (href, view, label, icon, extra = '') =>
     `<a href="${href}" class="${r.view === view ? 'ativo' : ''}" ${tom(view)}>${icon}<span>${label}</span>${extra}</a>`;
   const maisLinks = controle
-    ? [link(`#/contas${sufixoMes}`, 'contas', 'Contas', ICON.banco), link(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, badge),
+    ? [link('#/relatorios', 'relatorios', 'Buscar e relatórios', ICON.relatorio), link(`#/contas${sufixoMes}`, 'contas', 'Contas', ICON.banco), link(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, badge),
       link(`#/categorias${sufixoMes}`, 'categorias', 'Categorias', ICON.categorias), link(`#/calendario${sufixoMes}`, 'calendario', 'Calendário', ICON.calendario),
       link(`#/ano/${ano}`, 'ano', 'Ano', ICON.ano), link('#/geral', 'geral', 'Todos os anos', ICON.geral),
       link('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes), link('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda)]
-    : [link('#/geral', 'geral', 'Todos os anos', ICON.geral), link('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes), link('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda)];
+    : [...(S.data.lancamentos.length ? [link('#/relatorios', 'relatorios', 'Buscar e relatórios', ICON.relatorio)] : []), link('#/geral', 'geral', 'Todos os anos', ICON.geral), link('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes), link('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda)];
   const maisAtivo = !['mes', 'lancamentos', 'cartoes', 'graficos'].concat(controle ? [] : ['ano']).includes(r.view);
   const mais = `<button type="button" class="nav-mais so-celular ${maisAtivo ? 'ativo' : ''}" data-a="menu-mais" aria-expanded="false" aria-controls="folha-mais">${mi('menu')}<span>Mais</span>${controle && pendentes ? '<i class="ponto" aria-hidden="true"></i>' : ''}</button>`;
   const folha = `<div class="folha-mais" id="folha-mais" hidden>
@@ -5627,19 +5675,357 @@ const GLOSSARIO = [
   ['Organização (15% / 6× / 70%)', 'Metas a partir da receita média: investir 15%, ter reserva de 6 meses de receita e gastar no máximo 70%. Os percentuais mudam em Ajustes.'],
 ];
 
+/* ============================================================ relatórios
+   Busca com filtros, no estilo dos Relatórios do Minhas Finanças: período, tipo, contas e cartões,
+   categorias, pessoal/empresa, valor e texto. Agrupa por categoria, conta, mês, dia, descrição ou
+   pessoal × empresa, mostra gráfico + tabela + lista e exporta para Excel (CSV) ou imprime.
+   Os filtros ficam lembrados neste navegador. */
+const REL_PADRAO = { periodo: 'mes', de: '', ate: '', tipo: 'despesas', texto: '', contas: [], classes: [], lado: 'todos', min: '', max: '', grupo: 'categoria', ordem: 'data' };
+const REL_PERIODOS = [['mes', 'Este mês'], ['mes-passado', 'Mês passado'], ['3m', 'Últimos 3 meses'], ['6m', 'Últimos 6 meses'], ['12m', 'Últimos 12 meses'],
+  ['ano', 'Este ano'], ['ano-passado', 'Ano passado'], ['tudo', 'Todo o período'], ['personalizado', 'Escolher datas']];
+const REL_TIPOS = [['despesas', 'Despesas'], ['receitas', 'Receitas'], ['transferencias', 'Transferências'], ['todas', 'Todas']];
+const REL_GRUPOS = [['categoria', 'Categoria'], ['conta', 'Conta / cartão'], ['mes', 'Mês'], ['dia', 'Dia'], ['descricao', 'Descrição'], ['lado', 'Pessoal × empresa']];
+const REL_LIMITE_LISTA = 200;
+
+function relFiltro() {
+  if (!S.rel) {
+    try { S.rel = { ...REL_PADRAO, ...JSON.parse(localStorage.getItem('financas-relatorio') || '{}') }; } catch { S.rel = { ...REL_PADRAO }; }
+  }
+  return S.rel;
+}
+function salvarRel() { try { localStorage.setItem('financas-relatorio', JSON.stringify(S.rel)); } catch { /* sem armazenamento */ } }
+
+/** [de, até] em ISO para o período escolhido. */
+function relIntervalo(f) {
+  const h = new Date(), a = h.getFullYear(), m = h.getMonth() + 1;
+  const inicio = (n) => { let aa = a, mm = m - n + 1; while (mm < 1) { mm += 12; aa -= 1; } return `${aa}-${pad2(mm)}-01`; };
+  const p = anterior(a, m);
+  switch (f.periodo) {
+    case 'mes': return [inicio(1), isoFim(a, m)];
+    case 'mes-passado': return [`${p.ano}-${pad2(p.mes)}-01`, isoFim(p.ano, p.mes)];
+    case '3m': return [inicio(3), isoFim(a, m)];
+    case '6m': return [inicio(6), isoFim(a, m)];
+    case '12m': return [inicio(12), isoFim(a, m)];
+    case 'ano': return [`${a}-01-01`, `${a}-12-31`];
+    case 'ano-passado': return [`${a - 1}-01-01`, `${a - 1}-12-31`];
+    case 'personalizado': return [f.de || '0000-01-01', f.ate || '9999-12-31'];
+    default: return ['0000-01-01', '9999-12-31'];
+  }
+}
+const relNum = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+const relTipoDe = (l) => (l.destino === 'despesa' ? 'Despesa' : l.destino === 'transferencia' ? 'Transferência' : l.destino === 'investimento' ? 'Investimento' : l.destino === 'rendimento' ? 'Rendimento' : 'Receita');
+/** Em "Todas" e "Transferências" o valor leva sinal (entrada +, saída −); nas outras, o total é positivo. */
+const relValor = (f, l) => (f.tipo === 'todas' || f.tipo === 'transferencias' ? (sentidoDe(l) === 'entrada' ? l.valor : -l.valor) : l.valor);
+const relChaveClasse = (l) => (l.classe_id ? (raizClasse(classePorId(l.classe_id))?.id || l.classe_id) : 'sem');
+
+function relLancamentos(f) {
+  const [de, ate] = relIntervalo(f);
+  const txt = normDesc(f.texto || '');
+  const min = relNum(f.min), max = relNum(f.max);
+  const contas = new Set(f.contas || []), cls = new Set(f.classes || []);
+  return S.data.lancamentos.filter((l) => {
+    const d = String(l.data);
+    if (d < de || d > ate) return false;
+    if (f.tipo === 'despesas' && l.destino !== 'despesa') return false;
+    if (f.tipo === 'receitas' && l.destino !== 'receita' && l.destino !== 'rendimento') return false;
+    if (f.tipo === 'transferencias' && l.destino !== 'transferencia') return false;
+    if (contas.size && !contas.has(l.categoria_id)) return false;
+    if (cls.size && !cls.has(relChaveClasse(l)) && !cls.has(l.classe_id)) return false;
+    if (f.lado !== 'todos' && (l.escopo || 'pessoal') !== f.lado) return false;
+    if (min !== null && l.valor < min) return false;
+    if (max !== null && l.valor > max) return false;
+    if (txt) {
+      const onde = normDesc(`${l.descricao || ''} ${nomeClasse(classePorId(l.classe_id))} ${contaPorId(l.categoria_id)?.nome || ''}`);
+      if (!txt.split(' ').every((p) => onde.includes(p))) return false;
+    }
+    return true;
+  });
+}
+
+/** Grupo de um lançamento: chave, nome, cor e ícone. */
+function relGrupoDe(f, l) {
+  const d = String(l.data);
+  switch (f.grupo) {
+    case 'conta': {
+      const c = contaPorId(l.categoria_id);
+      return { k: c?.id || 'sem', nome: c ? (c.banco ? `${c.banco} · ${c.nome}` : c.nome) : 'Sem conta', ic: c ? avatarConta(c) : iconeCat(null, 'mini'), cor: c ? corCat(c) : '#94a3b8', ord: c?.ordem ?? 99 };
+    }
+    case 'mes': { const [a, m] = d.split('-').map(Number); return { k: d.slice(0, 7), nome: `${MESES[m - 1]} de ${a}`, rot: `${MESES_CURTO[m - 1]}/${String(a).slice(2)}`, cor: cssVar('--cor-azul'), ord: d.slice(0, 7) }; }
+    case 'dia': { const [a, m, dd] = d.split('-'); return { k: d, nome: `${dd}/${m}/${a}`, rot: `${dd}/${m}`, cor: cssVar('--cor-azul'), ord: d }; }
+    case 'descricao': {
+      const base = (l.descricao || '').replace(/\s*(parc(ela)?\.?\s*)?\d{1,2}\s*\/\s*\d{1,2}\s*$/i, '').trim() || '(sem descrição)';
+      return { k: normDesc(base), nome: base, cor: '#6366f1' };
+    }
+    case 'lado': { const e = l.escopo || 'pessoal'; return { k: e, nome: LADO[e] || e, cor: e === 'empresa' ? '#6366f1' : '#14b8a6' }; }
+    default: {
+      if (l.destino === 'transferencia') return { k: 'transf', nome: 'Transferências', ic: `<span class="ic-cat transf mini">${mi('swap_horiz')}</span>`, cor: '#64748b' };
+      const c = l.classe_id ? raizClasse(classePorId(l.classe_id)) : null;
+      return { k: c?.id || 'sem', nome: c?.nome || 'Sem categoria', ic: iconeCat(c, 'mini'), cor: c?.cor || '#94a3b8' };
+    }
+  }
+}
+function relAgrupar(f, lista) {
+  const m = new Map();
+  for (const l of lista) {
+    const g = relGrupoDe(f, l);
+    const x = m.get(g.k) || { ...g, qtd: 0, total: 0, itens: [] };
+    x.qtd += 1; x.total += relValor(f, l); x.itens.push(l);
+    m.set(g.k, x);
+  }
+  const grupos = [...m.values()];
+  if (f.grupo === 'mes' || f.grupo === 'dia') grupos.sort((a, b) => String(a.ord).localeCompare(String(b.ord)));
+  else grupos.sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+  return distinguir(grupos);
+}
+
+/** Resumo em palavras dos filtros ativos (aparece no topo do resultado e na impressão). */
+function relDescricao(f) {
+  const [de, ate] = relIntervalo(f);
+  const dataBR = (iso) => iso.split('-').reverse().join('/');
+  const per = f.periodo === 'tudo' ? 'todo o período' : f.periodo === 'personalizado'
+    ? `${f.de ? dataBR(f.de) : 'o início'} até ${f.ate ? dataBR(f.ate) : 'hoje'}` : `${dataBR(de)} a ${dataBR(ate)}`;
+  return `${REL_TIPOS.find((t) => t[0] === f.tipo)[1]} · ${per}`;
+}
+
+function renderRelatorios(main) {
+  const f = relFiltro();
+  if (!S.data.lancamentos.length) {
+    main.innerHTML = `<div class="barra-pagina"><div class="barra-esq"><h1>Buscar e relatórios</h1></div></div>
+      <section class="card"><div class="mf-vazio">${ICON.nuvem}<b>Nada para pesquisar ainda</b>
+      <span>Os relatórios usam as transações. Importe um extrato em Transações (modo Controle) ou lance os gastos para começar.</span></div></section>`;
+    return;
+  }
+  const opc = (lista, sel) => lista.map(([v, t]) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${t}</option>`).join('');
+  const contasOpc = cats().map((c) => `<label><input type="checkbox" data-rel-conta value="${c.id}" ${f.contas.includes(c.id) ? 'checked' : ''}>${avatarConta(c)}<span>${esc(c.banco ? `${c.banco} · ${c.nome}` : c.nome)}<small>${c.tipo === 'credito' ? 'cartão de crédito' : 'conta'}</small></span></label>`).join('');
+  const raizes = classes().filter((c) => !c.pai_id && c.ativo !== false);
+  const grupoCls = (tipo, titulo) => {
+    const l = raizes.filter((c) => tipoDaClasse(c) === tipo);
+    return l.length ? `<p class="rel-sub">${titulo}</p>${l.map((c) => `<label><input type="checkbox" data-rel-classe value="${c.id}" ${f.classes.includes(c.id) ? 'checked' : ''}>${iconeCat(c, 'mini')}<span>${esc(c.nome)}</span></label>`).join('')}` : '';
+  };
+  const clsOpc = `${grupoCls('despesa', 'Gastos')}${grupoCls('receita', 'Receitas')}
+    <p class="rel-sub">Outros</p><label><input type="checkbox" data-rel-classe value="sem" ${f.classes.includes('sem') ? 'checked' : ''}>${iconeCat(null, 'mini')}<span>Sem categoria</span></label>`;
+
+  main.innerHTML = `
+    <div class="barra-pagina">
+      <div class="barra-esq"><h1>Buscar e relatórios</h1></div>
+      <div class="barra-dir">
+        <button type="button" class="btn" data-rel="imprimir">${mi('print')}<span>Imprimir<span class="so-desktop-txt"> / PDF</span></span></button>
+        <button type="button" class="btn primario" data-rel="csv">${mi('download')}<span><span class="so-desktop-txt">Exportar para </span>Excel</span></button>
+      </div>
+    </div>
+
+    <section class="card rel-filtros" aria-label="Filtros do relatório">
+      <div class="rel-busca">
+        ${mi('search')}
+        <input type="search" data-rel-campo="texto" value="${esc(f.texto)}" placeholder="Buscar por descrição, categoria ou conta (ex.: mercado, posto, uber)" aria-label="Buscar">
+      </div>
+      <div class="rel-linha">
+        <label class="campo"><span>Período</span><select data-rel-campo="periodo">${opc(REL_PERIODOS, f.periodo)}</select></label>
+        <label class="campo rel-datas" ${f.periodo === 'personalizado' ? '' : 'hidden'}><span>De</span><input type="date" data-rel-campo="de" value="${esc(f.de)}"></label>
+        <label class="campo rel-datas" ${f.periodo === 'personalizado' ? '' : 'hidden'}><span>Até</span><input type="date" data-rel-campo="ate" value="${esc(f.ate)}"></label>
+        <div class="campo"><span>Tipo</span><div class="seg rel-seg" role="group" aria-label="Tipo">${REL_TIPOS.map(([v, t]) => `<button type="button" data-rel-tipo="${v}" class="${f.tipo === v ? 'ativo' : ''}" aria-pressed="${f.tipo === v}">${t}</button>`).join('')}</div></div>
+      </div>
+      <div class="rel-linha">
+        <details class="filtro-cats rel-multi" data-rel-multi="contas"><summary class="btn">${mi('account_balance')}<span class="rel-multi-txt"></span>${mi('expand_more')}</summary>
+          <div class="filtro-cats-lista">${contasOpc}<button type="button" class="btn" data-rel-limpar="contas">Todas as contas</button></div></details>
+        <details class="filtro-cats rel-multi" data-rel-multi="classes"><summary class="btn">${mi('category')}<span class="rel-multi-txt"></span>${mi('expand_more')}</summary>
+          <div class="filtro-cats-lista">${clsOpc}<button type="button" class="btn" data-rel-limpar="classes">Todas as categorias</button></div></details>
+        <div class="seg" role="group" aria-label="Pessoal ou empresa">${[['todos', 'Todos'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) => `<button type="button" data-rel-lado="${v}" class="${f.lado === v ? 'ativo' : ''}" aria-pressed="${f.lado === v}">${t}</button>`).join('')}</div>
+        <label class="campo rel-valor"><span>Valor de</span><input type="number" inputmode="decimal" min="0" step="0.01" data-rel-campo="min" value="${esc(f.min)}" placeholder="0,00"></label>
+        <label class="campo rel-valor"><span>até</span><input type="number" inputmode="decimal" min="0" step="0.01" data-rel-campo="max" value="${esc(f.max)}" placeholder="sem limite"></label>
+      </div>
+      <div class="rel-linha rel-rodape">
+        <label class="campo"><span>Agrupar por</span><select data-rel-campo="grupo">${opc(REL_GRUPOS, f.grupo)}</select></label>
+        <button type="button" class="btn fantasma" data-rel="limpar">${mi('restart_alt')}<span>Limpar filtros</span></button>
+      </div>
+    </section>
+
+    <div class="rel-res" aria-live="polite"></div>`;
+
+  const res = main.querySelector('.rel-res');
+  const atualizarMulti = () => {
+    main.querySelectorAll('[data-rel-multi]').forEach((d) => {
+      const qual = d.dataset.relMulti, n = f[qual].length;
+      d.querySelector('.rel-multi-txt').textContent = qual === 'contas'
+        ? (n ? `${n} ${n === 1 ? 'conta' : 'contas'}` : 'Todas as contas')
+        : (n ? `${n} ${n === 1 ? 'categoria' : 'categorias'}` : 'Todas as categorias');
+      d.classList.toggle('com-filtro', n > 0);
+    });
+  };
+  const mudou = () => { salvarRel(); atualizarMulti(); desenharRelatorio(res, f); };
+
+  main.querySelectorAll('[data-rel-campo]').forEach((el) => {
+    const ev = el.type === 'search' || el.type === 'number' ? 'input' : 'change';
+    let t;
+    el.addEventListener(ev, () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        f[el.dataset.relCampo] = el.value;
+        if (el.dataset.relCampo === 'periodo') main.querySelectorAll('.rel-datas').forEach((x) => { x.hidden = el.value !== 'personalizado'; });
+        mudou();
+      }, ev === 'input' ? 250 : 0);
+    });
+  });
+  const seg = (attr, chave) => main.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
+    f[chave] = b.getAttribute(attr);
+    main.querySelectorAll(`[${attr}]`).forEach((x) => { const on = x === b; x.classList.toggle('ativo', on); x.setAttribute('aria-pressed', on); });
+    mudou();
+  }));
+  seg('data-rel-tipo', 'tipo');
+  seg('data-rel-lado', 'lado');
+  main.querySelectorAll('[data-rel-conta], [data-rel-classe]').forEach((c) => c.addEventListener('change', () => {
+    const qual = c.hasAttribute('data-rel-conta') ? 'contas' : 'classes';
+    f[qual] = [...main.querySelectorAll(qual === 'contas' ? '[data-rel-conta]:checked' : '[data-rel-classe]:checked')].map((x) => x.value);
+    mudou();
+  }));
+  main.querySelectorAll('[data-rel-limpar]').forEach((b) => b.addEventListener('click', () => {
+    const qual = b.dataset.relLimpar;
+    f[qual] = [];
+    main.querySelectorAll(qual === 'contas' ? '[data-rel-conta]' : '[data-rel-classe]').forEach((x) => { x.checked = false; });
+    b.closest('details').open = false;
+    mudou();
+  }));
+  // fecha a lista aberta ao clicar fora
+  main.addEventListener('click', (e) => { main.querySelectorAll('.rel-multi[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+  main.querySelector('[data-rel="limpar"]').addEventListener('click', () => { S.rel = { ...REL_PADRAO }; salvarRel(); render(); });
+  main.querySelector('[data-rel="imprimir"]').addEventListener('click', () => window.print());
+  main.querySelector('[data-rel="csv"]').addEventListener('click', () => exportarRelatorioCSV(f));
+  atualizarMulti();
+  desenharRelatorio(res, f);
+}
+
+function desenharRelatorio(res, f) {
+  destroyCharts();
+  const lista = relLancamentos(f);
+  if (!lista.length) {
+    res.innerHTML = `<section class="card"><p class="rel-desc">${esc(relDescricao(f))}</p><div class="mf-vazio">${ICON.nuvem}<b>Nenhuma transação encontrada</b>
+      <span>Tente outro período, tire algum filtro ou busque por outra palavra.</span></div></section>`;
+    return;
+  }
+  const grupos = relAgrupar(f, lista);
+  const total = grupos.reduce((s, g) => s + g.total, 0);
+  const comSinal = f.tipo === 'todas' || f.tipo === 'transferencias';
+  const maior = lista.reduce((a, l) => (l.valor > a.valor ? l : a), lista[0]);
+  const meses = new Set(lista.map((l) => String(l.data).slice(0, 7))).size;
+  const clsValor = (v) => (comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : '');
+  const fmtV = (v) => fmtBRL(v);
+  const totalAbs = grupos.reduce((s, g) => s + Math.abs(g.total), 0) || 1;
+  const ordenada = [...lista].sort(f.ordem === 'valor' ? (a, b) => b.valor - a.valor : (a, b) => String(b.data).localeCompare(String(a.data)));
+  const linhaLanc = (l) => {
+    const c = classePorId(l.classe_id), conta = contaPorId(l.categoria_id), v = relValor(f, l);
+    return `<button type="button" class="rel-item" data-id="${l.id}">
+      ${l.destino === 'transferencia' ? `<span class="ic-cat transf mini">${mi('swap_horiz')}</span>` : iconeCat(c ? raizClasse(c) : null, 'mini')}
+      <span class="rel-item-txt"><b title="${esc(l.descricao)}">${esc(l.descricao || '(sem descrição)')}</b>
+        <small>${fmtDia(l.data)}/${String(l.data).slice(2, 4)} · ${esc(conta?.banco || conta?.nome || '')}${c ? ` · ${esc(nomeClasse(c))}` : ''}${f.tipo === 'todas' ? ` · ${relTipoDe(l)}` : ''}</small></span>
+      <span class="rel-item-v ${comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : ''}">${fmtV(v)}</span>
+    </button>`;
+  };
+  const tempo = f.grupo === 'mes' || f.grupo === 'dia';
+  res.innerHTML = `
+    <p class="rel-desc">${esc(relDescricao(f))}${f.texto ? ` · busca: “${esc(f.texto)}”` : ''}</p>
+    <div class="kpis-linha rel-kpis">
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-azul)">${mi('payments')}</span><div><small>Total</small><strong class="${clsValor(total)}">${fmtV(total)}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-roxo)">${mi('receipt_long')}</span><div><small>Transações</small><strong>${lista.length.toLocaleString('pt-BR')}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-verde)">${mi('calendar_month')}</span><div><small>Média por mês</small><strong>${fmtV(total / Math.max(1, meses))}</strong><small class="kpi-sub">${meses} ${meses === 1 ? 'mês' : 'meses'}</small></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-laranja)">${mi('trending_up')}</span><div><small>Maior transação</small><strong>${fmtBRL(maior.valor)}</strong><small class="kpi-sub" title="${esc(maior.descricao)}">${esc(maior.descricao || '')}</small></div></div>
+    </div>
+    <div class="rel-grade">
+      <section class="card">
+        <div class="mf-cab"><div><h2>Por ${REL_GRUPOS.find((g) => g[0] === f.grupo)[1].toLowerCase()}</h2><p class="sub">${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'}${!tempo && grupos.length > 12 ? ' · gráfico com os 12 maiores' : ''}</p></div></div>
+        <div class="rel-graf ${tempo ? 'tempo' : ''}" style="height:${tempo ? 280 : Math.max(160, Math.min(12, grupos.length) * 34 + 40)}px"><canvas id="g-rel"></canvas></div>
+      </section>
+      <section class="card rel-grupos">
+        <div class="mf-cab"><h2>Resumo</h2></div>
+        <div class="rel-tab">
+          ${grupos.map((g, i) => `<details class="rel-grupo">
+            <summary>
+              ${g.ic || `<i class="ponto" style="background:${g.cor}"></i>`}
+              <span class="rel-g-nome"><b>${esc(g.nome)}</b><small>${g.qtd} ${g.qtd === 1 ? 'transação' : 'transações'}</small></span>
+              <span class="rel-g-barra" aria-hidden="true"><i style="width:${(Math.abs(g.total) / totalAbs) * 100}%;background:${g.cor}"></i></span>
+              <span class="rel-g-v"><b class="${clsValor(g.total)}">${fmtV(g.total)}</b><small>${Math.round((Math.abs(g.total) / totalAbs) * 100)}%</small></span>
+              ${mi('expand_more')}
+            </summary>
+            <div class="rel-g-itens">${g.itens.sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 60).map(linhaLanc).join('')}
+              ${g.itens.length > 60 ? `<p class="sub">+ ${g.itens.length - 60} transações — veja todas na lista abaixo.</p>` : ''}</div>
+          </details>`).join('')}
+        </div>
+        <div class="rel-total"><span>Total</span><b class="${clsValor(total)}">${fmtV(total)}</b></div>
+      </section>
+    </div>
+    <section class="card rel-lista-card">
+      <div class="mf-cab"><div><h2>Transações</h2><p class="sub">${lista.length.toLocaleString('pt-BR')} encontradas${lista.length > REL_LIMITE_LISTA ? ` · mostrando ${REL_LIMITE_LISTA}` : ''}. Clique numa para editar.</p></div>
+        <div class="seg" role="group" aria-label="Ordenar">${[['data', 'Mais recentes'], ['valor', 'Maiores valores']].map(([v, t]) => `<button type="button" data-rel-ordem="${v}" class="${f.ordem === v ? 'ativo' : ''}" aria-pressed="${f.ordem === v}">${t}</button>`).join('')}</div>
+      </div>
+      <div class="rel-lista">${ordenada.slice(0, REL_LIMITE_LISTA).map(linhaLanc).join('')}</div>
+      ${lista.length > REL_LIMITE_LISTA ? `<button type="button" class="btn rel-mais" data-rel="mais">Mostrar todas (${lista.length.toLocaleString('pt-BR')})</button>` : ''}
+    </section>`;
+
+  // gráfico
+  const canvas = res.querySelector('#g-rel');
+  if (window.Chart && canvas) {
+    const g = tempo ? grupos : grupos.slice(0, 12);
+    const txt = cssVar('--muted'), grade = cssVar('--border');
+    const fmtEixo = (v) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : v.toLocaleString('pt-BR'));
+    S.charts.push(new Chart(canvas, {
+      type: 'bar',
+      data: { labels: g.map((x) => x.rot || x.nome),
+        datasets: [{ data: g.map((x) => x.total), backgroundColor: tempo ? g.map((x) => (x.total < 0 ? cssVar('--c-despesa') : f.tipo === 'despesas' ? cssVar('--c-despesa') : cssVar('--c-receita'))) : g.map((x) => x.cor),
+          borderRadius: 6, borderSkipped: false, maxBarThickness: tempo ? 36 : 22, mesmaCor: tempo }] },
+      options: {
+        indexAxis: tempo ? 'x' : 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => fmtBRL(c.parsed[tempo ? 'y' : 'x']) } } },
+        scales: {
+          x: { grid: { display: !tempo, color: grade }, ticks: { color: txt, callback: tempo ? function (v) { return this.getLabelForValue(v); } : (v) => fmtEixo(v) } },
+          y: { grid: { display: tempo, color: grade }, ticks: { color: txt, callback: tempo ? (v) => fmtEixo(v) : function (v) { const l = this.getLabelForValue(v); return l.length > 22 ? `${l.slice(0, 21)}…` : l; } } },
+        },
+      },
+    }));
+  }
+  // interações
+  const abrir = (id) => { const l = S.data.lancamentos.find((x) => x.id === id); if (!l) return; const [a, m] = String(l.data).split('-').map(Number); abrirLancamento(l, { ano: a, mes: m }); };
+  res.querySelectorAll('.rel-item').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id)));
+  res.querySelectorAll('[data-rel-ordem]').forEach((b) => b.addEventListener('click', () => { f.ordem = b.dataset.relOrdem; salvarRel(); desenharRelatorio(res, f); }));
+  res.querySelector('[data-rel="mais"]')?.addEventListener('click', (e) => {
+    res.querySelector('.rel-lista').innerHTML = ordenada.map(linhaLanc).join('');
+    res.querySelectorAll('.rel-lista .rel-item').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id)));
+    e.currentTarget.remove();
+  });
+}
+
+/** Planilha do relatório: abre no Excel (separador ";" e vírgula decimal, como o Excel brasileiro espera). */
+function exportarRelatorioCSV(f) {
+  const lista = relLancamentos(f).sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  if (!lista.length) { toast('Nada para exportar com esses filtros.', 'erro'); return; }
+  const cel = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const linhas = [['Data', 'Descrição', 'Tipo', 'Categoria', 'Conta / cartão', 'Pessoal/Empresa', 'Valor']];
+  for (const l of lista) {
+    const c = classePorId(l.classe_id), conta = contaPorId(l.categoria_id);
+    linhas.push([String(l.data).split('-').reverse().join('/'), l.descricao || '', relTipoDe(l), nomeClasse(c) || (l.destino === 'transferencia' ? '' : 'Sem categoria'),
+      conta ? (conta.banco ? `${conta.banco} · ${conta.nome}` : conta.nome) : '', LADO[l.escopo || 'pessoal'] || '', relValor(f, l).toFixed(2).replace('.', ',')]);
+  }
+  const csv = '\ufeff' + linhas.map((r) => r.map(cel).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `relatorio-financas-${isoHoje()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(`Planilha com ${lista.length} transações baixada.`);
+}
+
 function renderAjuda(main) {
   const controle = ehControle();
   const { ano, mes } = mesPadrao();
   const sm = `/${ano}/${mes}`;
   // Telas: cada quadro leva direto para a tela
   const telas = [
-    [`#/mes${sm}`, ICON.mes, controle ? 'Resumo' : 'Visão do mês', controle ? 'Saldo, o que entrou e saiu no mês, contas e cartões de uma vez.' : 'Quanto sobrou, para onde foi o dinheiro e cada cartão no mês.', true],
+    [`#/mes${sm}`, ICON.mes, controle ? 'Início' : 'Visão do mês', controle ? 'Saldo, o que entrou e saiu no mês, contas e cartões de uma vez.' : 'Quanto sobrou, para onde foi o dinheiro e cada cartão no mês.', true],
     [`#/contas${sm}`, ICON.banco, 'Contas', 'Saldo de cada conta. Clique numa conta para ver o extrato dela.', controle],
     [`#/lancamentos${sm}`, ICON.lista, 'Transações', 'Despesas, receitas, transferências e o extrato do mês. Aqui se importa o PDF/OFX do banco.', controle],
     [`#/cartoes${sm}`, ICON.cartao, 'Cartões de crédito', 'Fatura que vence no mês, limite livre, parcelas terminando.', true],
     [`#/classificar${sm}`, ICON.classificar, 'Classificar', 'Dê categoria aos gastos novos com um clique; o site aprende para os próximos meses.', controle],
     [`#/graficos${sm}`, ICON.grafico, 'Gráficos', 'Receitas × despesas, por categoria, débito × crédito, pessoal × empresa.', true],
     [`#/calendario${sm}`, ICON.calendario, 'Calendário', 'O mês dia a dia: quando entrou, quando saiu e quando vence cada fatura.', controle],
+    ['#/relatorios', ICON.relatorio, 'Buscar e relatórios', 'Procure qualquer gasto ou receita por palavra, período, conta, categoria ou valor. Agrupa, mostra o total e exporta para o Excel.', controle || S.data.lancamentos.length > 0],
     [`#/ano/${ano}`, ICON.ano, 'Ano', 'O ano inteiro em resumo ou como a planilha do Excel (um mês por linha).', true],
     ['#/geral', ICON.geral, 'Todos os anos', 'Soma de todos os anos, com filtro por período e por cartão.', true],
     ['#/ajustes', ICON.ajustes, 'Ajustes', 'Contas e cartões, categorias, regras, metas, tema e backup.', true],
@@ -5650,7 +6036,7 @@ function renderAjuda(main) {
         <li>Baixe no banco o <b>PDF</b> (ou OFX) do mês de cada conta e a <b>fatura</b> de cada cartão.</li>
         <li><b>Transações → Importar extrato</b>: um arquivo por vez, escolhendo a conta. O site confere os saldos e não repete nada.</li>
         <li><b>Classificar</b>: um clique por grupo de gastos parecidos. Do 2º mês em diante quase tudo já vem classificado.</li>
-        <li>Pronto: veja o <b>Resumo</b> e os <b>Gráficos</b>.</li>
+        <li>Pronto: veja o <b>Início</b>, os <b>Gráficos</b> e, para procurar um gasto, <b>Buscar e relatórios</b>.</li>
       </ol>`
     : `<ol class="passos curtos">
         <li>Abra a <b>Visão do mês</b> no mês que terminou e toque em <b>Lançar / Editar mês</b>.</li>
@@ -6219,6 +6605,7 @@ const ICON = {
   mes: mi('space_dashboard'),
   geral: mi('monitoring'),
   grafico: mi('pie_chart'),
+  relatorio: mi('query_stats'),
   ano: mi('calendar_view_month'),
   ajustes: mi('settings'),
   mais: mi('add'),
