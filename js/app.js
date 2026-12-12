@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212134103';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212134103';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212134103';
-import { lerPlanilha } from './importer.js?v=20261212134103';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212134103';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212134103';
-import { ILUSTRA } from './ilustra.js?v=20261212134103';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212134424';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212134424';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212134424';
+import { lerPlanilha } from './importer.js?v=20261212134424';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212134424';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212134424';
+import { ILUSTRA } from './ilustra.js?v=20261212134424';
 
 const app = document.getElementById('app');
 const S = {

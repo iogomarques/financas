@@ -25,4 +25,4 @@ Modo da tela: *Operar* — precisão e contenção, não efeito.
 - Início no celular: ordem própria (`ORDEM_CELULAR` em `js/app.js`): Visão geral (grade 2×2) → Saldo → Avisos → Últimas despesas → Cartões → Contas → gráficos. Vale enquanto a pessoa não salva a própria ordem em "Configurar resumo".
 
 ## Marca
-- Dentro do site o logo é o selo `LOGO()` ("MQ$" em dourado, fonte do site). O ícone do app/aba (`icons/icon.svg`, PNGs) continua o desenho 3D.
+- Dentro do site o logo é o selo `LOGO()` ("MQ$" em dourado, fonte do site). Ícone da aba e do app: `icons/mq-*.png` (os arquivos `icon*` antigos, do desenho 3D, ficaram guardados).
