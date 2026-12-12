@@ -1970,3 +1970,8 @@ button.link-peq:hover { text-decoration: underline; }
 .ganhos-tab .num { text-align: end; white-space: nowrap; }
 .ganhos-tab td.num.sub { color: var(--muted); }
 .ganhos-tab tfoot th, .ganhos-tab tfoot td { font-weight: 700; }
+/* caixa "Investir também o que sobrar" no Lançar mês */
+.campo-marcar { display: flex; align-items: flex-start; gap: .7rem; padding: .7rem .8rem; border-radius: 12px; background: var(--surface-2); cursor: pointer; }
+.campo-marcar input { width: 20px; height: 20px; min-height: 0; flex: none; margin-top: .1rem; accent-color: var(--accent); }
+.campo-marcar span { display: grid; gap: .15rem; }
+.campo-marcar small { color: var(--muted); font-size: .8rem; }

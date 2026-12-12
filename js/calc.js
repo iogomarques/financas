@@ -46,6 +46,11 @@ export function linhaMes(ano, mes, map, cats) {
   const receita = num(rec?.receita);
   const totalDesp = anyDesp ? total : null;
   const saldoIni = num(rec?.saldo_inicial);
+  // Investimento: o direto (guardado no mês) + o que sobrou, quando o mês está marcado "investir o que sobrar".
+  // Sobra investida = receita - despesas - investimento direto (nunca negativa).
+  const invDireto = num(rec?.investimento);
+  const investirSobra = !!rec?.investir_sobra;
+  const invSobra = investirSobra && totalDesp !== null ? Math.max(0, Math.round(((receita ?? 0) - totalDesp - (invDireto ?? 0)) * 100) / 100) : null;
   const saldoFin = num(next?.saldo_inicial);
   return {
     ano, mes, rec,
@@ -55,7 +60,10 @@ export function linhaMes(ano, mes, map, cats) {
     debito: anyDeb ? deb : null,
     credito: anyCred ? cred : null,
     saldoMes: totalDesp === null ? null : (receita ?? 0) - totalDesp,
-    investimento: num(rec?.investimento),
+    investimento: investirSobra ? (invDireto ?? 0) + (invSobra ?? 0) : invDireto,
+    investimentoDireto: invDireto,
+    investimentoSobra: invSobra,
+    investirSobra,
     rendimento: num(rec?.rendimento),
     cashback: num(rec?.cashback),
     outrasRendas: num(rec?.outras_rendas),

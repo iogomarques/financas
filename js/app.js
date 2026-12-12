@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212115055';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212115055';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212115055';
-import { lerPlanilha } from './importer.js?v=20261212115055';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212115055';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212115055';
-import { ILUSTRA } from './ilustra.js?v=20261212115055';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212115847';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212115847';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212115847';
+import { lerPlanilha } from './importer.js?v=20261212115847';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212115847';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212115847';
+import { ILUSTRA } from './ilustra.js?v=20261212115847';
 
 const app = document.getElementById('app');
 const S = {
@@ -1138,7 +1138,9 @@ function renderMes(main, ano, mes) {
           <section class="card">
             <div class="mf-cab"><h2>Investimento</h2></div>
             <dl class="lista">
-              <div><dt>Investido no mês</dt><dd>${fmtBRL(l.investimento)}</dd></div>
+              ${l.investirSobra ? `<div><dt>Investimento direto</dt><dd>${fmtBRL(l.investimentoDireto ?? 0)}</dd></div>
+              <div><dt>Sobra investida</dt><dd>${fmtBRL(l.investimentoSobra)}</dd></div>` : ''}
+              <div${l.investirSobra ? ' class="destaque"' : ''}><dt>Investido no mês</dt><dd>${fmtBRL(l.investimento)}</dd></div>
               <div><dt>Meta (${fmtPct(p.pct_investir)} da receita)</dt><dd>${fmtBRL(metaInvest)}</dd></div>
             </dl>
             <div class="mf-uso"><span style="width:${pctMeta}%"></span></div>
@@ -5278,7 +5280,9 @@ async function abrirEditor(ano, mes) {
           <button type="button" class="link-peq" data-acao="novo-tipo-renda">+ criar tipo de rendimento</button>
         </fieldset>
         <fieldset><legend>Investimento e saldo</legend>
-          ${campo('investimento', 'Investimento feito no mês', rec.investimento, f.investimento)}
+          ${campo('investimento', 'Investimento direto (guardado no mês)', rec.investimento, f.investimento, 'O que você guardou de propósito: no começo do mês, num dia qualquer…')}
+          <label class="campo-marcar"><input type="checkbox" name="investir_sobra" ${rec.investir_sobra ? 'checked' : ''}>
+            <span><b>Investir também o que sobrar no mês</b><small>O que sobra (receita − despesas − investimento direto) entra como investimento do mês, somado ao direto.</small></span></label>
           ${campo('saldo_inicial', 'Saldo inicial (1º dia do mês)', rec.saldo_inicial, f.saldo_inicial, 'Quanto você tinha no total (investimento + débito) no 1º dia do mês. O saldo final deste mês vem do saldo inicial do mês seguinte.')}
         </fieldset>
         <label class="campo"><span>Observação</span><textarea name="observacao" rows="2">${esc(rec.observacao || '')}</textarea></label>
@@ -5300,7 +5304,8 @@ async function abrirEditor(ano, mes) {
     const out = { perfil_id: S.perfilId, ano, mes, despesas: {}, rendas: {}, formulas: {}, observacao: form.observacao.value.trim() || null };
     let erro = null;
     // Campos travados (vindos dos lançamentos) não são salvos no mês
-    form.querySelectorAll('input[name]:not([disabled])').forEach((inp) => {
+    out.investir_sobra = !!form.investir_sobra?.checked;
+    form.querySelectorAll('input[name]:not([disabled]):not([type="checkbox"])').forEach((inp) => {
       const prev = inp.parentElement.querySelector('.calc-preview');
       try {
         const { value, formula } = parseExpr(inp.value);
@@ -5333,7 +5338,8 @@ async function abrirEditor(ano, mes) {
     dlg.querySelector('.resumo-mes').innerHTML = `
       <div><span>Total despesas</span><strong>${fmtBRL(total)}</strong></div>
       <div><span>Saldo do mês</span><strong class="${cls(saldo)}">${fmtBRL(saldo)}</strong></div>
-      <div><span>Resultado saldo</span><strong class="${cls(res)}">${res === null ? '—' : fmtBRL(res)}</strong></div>`;
+      <div><span>Resultado saldo</span><strong class="${cls(res)}">${res === null ? '—' : fmtBRL(res)}</strong></div>
+      ${out.investir_sobra ? `<div><span>Investido no mês (direto + sobra)</span><strong>${saldo === null ? '—' : fmtBRL((out.investimento ?? 0) + Math.max(0, saldo - (out.investimento ?? 0)))}</strong></div>` : ''}`;
   }
 
   form.addEventListener('input', atualizarResumo);

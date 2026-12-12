@@ -397,3 +397,7 @@ alter table public.fin_meses add column if not exists outras_rendas numeric;
 -- ([{id, nome}]) e o valor de cada mês em fin_meses.rendas ({ id: valor }).
 alter table public.fin_preferencias add column if not exists rendas_tipos jsonb not null default '[]'::jsonb;
 alter table public.fin_meses add column if not exists rendas jsonb not null default '{}'::jsonb;
+
+-- (2026-12-12) "Investir o que sobrar": a sobra do mês (receita - despesas - investimento direto)
+-- também conta como investimento, somada ao investimento direto.
+alter table public.fin_meses add column if not exists investir_sobra boolean not null default false;
