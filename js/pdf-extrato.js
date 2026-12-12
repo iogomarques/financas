@@ -253,73 +253,97 @@ function lerFatura(linhas) {
   const limite = /seu limite [eé]:?[\s\S]{0,200}?R\$\s*([\d.,]+)/i.exec(textoTodo);
   const titular = /(\d{4})\s*X{4}\s*X{4}\s*(\d{4})/i.exec(textoTodo);
 
-  // Lê coluna esquerda e depois a direita de cada página do detalhamento
+  // As duas colunas do detalhamento podem seguir de dois jeitos: página a página (esquerda, direita, próxima página)
+  // ou coluna a coluna (todas as esquerdas, depois todas as direitas). Lê dos dois jeitos e fica com o que bate
+  // com o "VALOR TOTAL" de cada cartão.
   const inicioDet = linhas.find((l) => /detalhamento da fatura/i.test(l.texto));
-  const fluxo = [];
-  for (const p of [...new Set(linhas.map((l) => l.pagina))]) {
-    if (inicioDet && p < inicioDet.pagina) continue;
+  const paginas = [...new Set(linhas.map((l) => l.pagina))].filter((p) => !inicioDet || p >= inicioDet.pagina);
+  const pedaco = (p, lado) => {
     const doPg = linhas.filter((l) => l.pagina === p);
     const meio = (doPg[0]?.largura || 595) / 2 - 12;
-    for (const lado of ['esq', 'dir']) {
-      for (const l of doPg) {
-        const bl = l.blocos.filter((b) => (lado === 'esq' ? b.x < meio : b.x >= meio));
-        if (bl.length) fluxo.push({ pagina: p, y: l.y, blocos: bl, texto: bl.map((b) => b.s).join(' ') });
+    const r = [];
+    for (const l of doPg) {
+      const bl = l.blocos.filter((b) => (lado === 'esq' ? b.x < meio : b.x >= meio));
+      if (bl.length) r.push({ pagina: p, y: l.y, blocos: bl, texto: bl.map((b) => b.s).join(' ') });
+    }
+    return r;
+  };
+  const ordens = [
+    paginas.flatMap((p) => [...pedaco(p, 'esq'), ...pedaco(p, 'dir')]),
+    [...paginas.flatMap((p) => pedaco(p, 'esq')), ...paginas.flatMap((p) => pedaco(p, 'dir'))],
+  ];
+  const leituras = ordens.map(lerDetalhe);
+  const diferenca = (x) => Object.keys({ ...x.totaisCartao, ...x.lidosCartao })
+    .reduce((s, f) => s + Math.abs((x.lidosCartao[f] || 0) - (x.totaisCartao[f] || 0)), 0);
+  const { out, totaisCartao, lidosCartao } = leituras.reduce((a, b) => (diferenca(b) < diferenca(a) - 0.001 ? b : a));
+
+  function lerDetalhe(fluxo) {
+    let cartao = null; let secao = null;
+    const out = []; const totaisCartao = {}; const lidosCartao = {};
+    for (const l of fluxo) {
+      const t = l.texto.trim();
+      const mc = RE_CARTAO.exec(t);
+      if (mc) {
+        const nome = mc[2].trim();
+        cartao = { nome, final: mc[3], curto: nome.split(' ')[0].charAt(0) + nome.split(' ')[0].slice(1).toLowerCase() };
+        secao = null; continue;
       }
+      if (/^pagamento e demais cr[eé]ditos/i.test(t)) { secao = 'creditos'; continue; }
+      if (/^parcelamentos$/i.test(t)) { secao = 'parcelados'; continue; }
+      if (/^despesas$/i.test(t)) { secao = 'despesas'; continue; }
+      if (/^compra data descri/i.test(t)) continue;
+      if (/^resumo da fatura/i.test(t)) { secao = null; cartao = null; continue; }
+      if (!cartao || !secao) continue;
+      if (/^valor total/i.test(t)) {
+        const v = l.blocos.map((b) => valorBR(b.s)).find((x) => Number.isFinite(x));
+        if (Number.isFinite(v)) totaisCartao[cartao.final] = (totaisCartao[cartao.final] || 0) + v;
+        continue;
+      }
+      // Linha de compra: "dd/mm DESCRIÇÃO" [parcela "pp/tt"] valor R$ [valor US$]
+      const iDesc = l.blocos.findIndex((b) => /^\d{2}\/\d{2}\s+\S/.test(b.s));
+      if (iDesc < 0) {
+        // "IOF DESPESA NO EXTERIOR 4,12": sem data; entra no dia da compra anterior
+        const iIof = l.blocos.findIndex((b) => /^IOF\b/i.test(b.s));
+        const v = iIof >= 0 ? l.blocos.slice(iIof + 1).map((b) => valorBR(b.s)).find((x) => Number.isFinite(x)) : NaN;
+        if (!Number.isFinite(v) || v === 0) continue;
+        if (secao !== 'creditos') lidosCartao[cartao.final] = (lidosCartao[cartao.final] || 0) + v;
+        out.push({ data: out[out.length - 1]?.data || iso(fechamento), valor: -v, descricao: l.blocos[iIof].s,
+          parcela: null, parcelas: null, portador: `${cartao.curto} ${cartao.final}`, chave: null });
+        continue;
+      }
+      const md = /^(\d{2})\/(\d{2})\s+(.+)$/.exec(l.blocos[iDesc].s);
+      const resto = l.blocos.slice(iDesc + 1);
+      let parcela = null; let parcelas = null;
+      const iParc = resto.findIndex((b) => /^\d{2}\/\d{2}$/.test(b.s));
+      if (iParc >= 0) { parcela = Number(resto[iParc].s.slice(0, 2)); parcelas = Number(resto[iParc].s.slice(3)); }
+      const valores = resto.map((b) => valorBR(b.s)).filter((v) => Number.isFinite(v));
+      if (!valores.length) continue;
+      const valorPdf = valores[0];
+      if (valorPdf === 0) continue; // ex.: "ANUIDADE DIFERENCIADA 0,00"
+      // "VALOR TOTAL" de cada cartão soma só compras (o pagamento da fatura fica fora)
+      // estorno no meio das despesas (valor negativo) não entra no "VALOR TOTAL" do cartão
+      if (secao !== 'creditos' && valorPdf > 0) lidosCartao[cartao.final] = (lidosCartao[cartao.final] || 0) + valorPdf;
+      // Data: a da compra; parcelas entram no mês desta fatura (data da compra + (parcela-1) meses, dentro do ciclo)
+      const dia = Number(md[1]), mes = Number(md[2]);
+      let anoC = anoF;
+      if (mes > fechamento.getMonth() + 1 || (mes === fechamento.getMonth() + 1 && dia > fechamento.getDate())) anoC -= 1;
+      let d = new Date(anoC, mes - 1, dia);
+      if (parcela && parcela > 1) d = new Date(anoC, mes - 1 + (parcela - 1), dia);
+      if (d > fechamento) d = new Date(fechamento);
+      if (d < inicio) d = new Date(inicio);
+      out.push({
+        data: iso(d),
+        valor: -valorPdf, // compra = saída do cartão; pagamento (valor negativo na fatura) = entrada
+        descricao: md[3].replace(/\s+/g, ' ').trim(),
+        parcela: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcela : null,
+        parcelas: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcelas : null,
+        portador: `${cartao.curto} ${cartao.final}`,
+        chave: null,
+      });
     }
+    return { out, totaisCartao, lidosCartao };
   }
-  let cartao = null; let secao = null;
-  const out = []; const totaisCartao = {}; const lidosCartao = {};
-  for (const l of fluxo) {
-    const t = l.texto.trim();
-    const mc = RE_CARTAO.exec(t);
-    if (mc) {
-      const nome = mc[2].trim();
-      cartao = { nome, final: mc[3], curto: nome.split(' ')[0].charAt(0) + nome.split(' ')[0].slice(1).toLowerCase() };
-      secao = null; continue;
-    }
-    if (/^pagamento e demais cr[eé]ditos/i.test(t)) { secao = 'creditos'; continue; }
-    if (/^parcelamentos$/i.test(t)) { secao = 'parcelados'; continue; }
-    if (/^despesas$/i.test(t)) { secao = 'despesas'; continue; }
-    if (/^compra data descri/i.test(t)) continue;
-    if (/^resumo da fatura/i.test(t)) { secao = null; cartao = null; continue; }
-    if (!cartao || !secao) continue;
-    if (/^valor total/i.test(t)) {
-      const v = l.blocos.map((b) => valorBR(b.s)).find((x) => Number.isFinite(x));
-      if (Number.isFinite(v)) totaisCartao[cartao.final] = (totaisCartao[cartao.final] || 0) + v;
-      continue;
-    }
-    // Linha de compra: "dd/mm DESCRIÇÃO" [parcela "pp/tt"] valor R$ [valor US$]
-    const iDesc = l.blocos.findIndex((b) => /^\d{2}\/\d{2}\s+\S/.test(b.s));
-    if (iDesc < 0) continue;
-    const md = /^(\d{2})\/(\d{2})\s+(.+)$/.exec(l.blocos[iDesc].s);
-    const resto = l.blocos.slice(iDesc + 1);
-    let parcela = null; let parcelas = null;
-    const iParc = resto.findIndex((b) => /^\d{2}\/\d{2}$/.test(b.s));
-    if (iParc >= 0) { parcela = Number(resto[iParc].s.slice(0, 2)); parcelas = Number(resto[iParc].s.slice(3)); }
-    const valores = resto.map((b) => valorBR(b.s)).filter((v) => Number.isFinite(v));
-    if (!valores.length) continue;
-    const valorPdf = valores[0];
-    if (valorPdf === 0) continue; // ex.: "ANUIDADE DIFERENCIADA 0,00"
-    // "VALOR TOTAL" de cada cartão soma só compras (o pagamento da fatura fica fora)
-    if (secao !== 'creditos') lidosCartao[cartao.final] = (lidosCartao[cartao.final] || 0) + valorPdf;
-    // Data: a da compra; parcelas entram no mês desta fatura (data da compra + (parcela-1) meses, dentro do ciclo)
-    const dia = Number(md[1]), mes = Number(md[2]);
-    let anoC = anoF;
-    if (mes > fechamento.getMonth() + 1 || (mes === fechamento.getMonth() + 1 && dia > fechamento.getDate())) anoC -= 1;
-    let d = new Date(anoC, mes - 1, dia);
-    if (parcela && parcela > 1) d = new Date(anoC, mes - 1 + (parcela - 1), dia);
-    if (d > fechamento) d = new Date(fechamento);
-    if (d < inicio) d = new Date(inicio);
-    out.push({
-      data: iso(d),
-      valor: -valorPdf, // compra = saída do cartão; pagamento (valor negativo na fatura) = entrada
-      descricao: md[3].replace(/\s+/g, ' ').trim(),
-      parcela: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcela : null,
-      parcelas: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcelas : null,
-      portador: `${cartao.curto} ${cartao.final}`,
-      chave: null,
-    });
-  }
+
   const totalFatura = /saldo desta fatura\s*([\d.,]+)/i.exec(textoTodo) || /total a pagar[\s\S]{0,40}?R\$\s*([\d.,]+)/i.exec(textoTodo);
   const compras = Math.round(out.filter((l) => l.valor < 0).reduce((s, l) => s - l.valor, 0) * 100) / 100;
   const despesasBrasil = /total despesas\/d[eé]bitos no brasil\s*([\d.,]+)/i.exec(textoTodo);
@@ -332,6 +356,7 @@ function lerFatura(linhas) {
     formato: 'PDF (fatura do cartão)', conta: titular ? `cartao${titular[2]}` : 'cartao', cartao: true, linhas: out,
     conferencia: {
       ok,
+      porCartao: Object.fromEntries(Object.keys({ ...totaisCartao, ...lidosCartao }).map((f) => [f, [Math.round((lidosCartao[f] || 0) * 100) / 100, totaisCartao[f] ?? null]])),
       texto: ok
         ? `Compras lidas: ${compras.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} = total da fatura${esperado !== null ? '' : ' por cartão'}. Cartões: ${cartoes.join(', ')}.`
         : `As compras lidas (${compras.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}) não batem com o total da fatura${esperado !== null ? ` (${esperado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})` : ''} — confira antes de importar.`,
@@ -346,6 +371,83 @@ function lerFatura(linhas) {
   };
 }
 
+/**
+ * Fatura do cartão empresarial (layout "Demonstrativo de Transações": "dd-mm-aaaa DESCRIÇÃO [PARC pp/tt] CIDADE valor").
+ * Pagamentos aparecem com valor negativo (entram no cartão). Conferência: soma das compras = "Total de compras desta Fatura".
+ */
+function lerFaturaEmpresa(linhas) {
+  const textoTodo = linhas.map((l) => l.texto).join('\n');
+  const dv = /data de vencimento:?\s*(\d{2})\/(\d{2})\/(\d{4})/i.exec(textoTodo);
+  const df = /fechamento da fatura:?\s*(\d{2})\/(\d{2})\/(\d{4})/i.exec(textoTodo);
+  if (!dv || !df) throw new Error('Não achei o vencimento e o fechamento nesta fatura.');
+  const fechamento = new Date(Number(df[3]), Number(df[2]) - 1, Number(df[1]));
+  const inicio = new Date(fechamento.getFullYear(), fechamento.getMonth() - 1, fechamento.getDate() + 1);
+  const iso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const final = /\bX{4}\s*(\d{4})\b/.exec(textoTodo) || /\d{4}\s*[X*]{4}\s*[X*]{4}\s*(\d{4})/.exec(textoTodo);
+  const limite = /limite total do cart[aã]o de cr[eé]dito\s*R\$\s*([\d.,]+)/i.exec(textoTodo);
+  const totalCompras = /total de compras desta fatura[^\n]*?([\d.]+,\d{2})/i.exec(textoTodo);
+  const totalPagar = /\n\s*[\d.,]+\s*-\s*[\d.,]+\s*=\s*-?[\d.,]+\s*\+\s*[\d.,]+\s*=\s*(-?[\d.,]+)/.exec(textoTodo);
+  const out = [];
+  // Uma fatura pode ter vários cartões (titular e adicionais): cada um tem a linha "NOME | 1234 XXXX XXXX 5678"
+  // seguida das próprias transações e do próprio "Total em R$".
+  let xR = null; let dentro = false; let portador = final ? `Final ${final[1]}` : null; let fim = false;
+  for (const l of linhas) {
+    const t = l.texto;
+    if (/^total desta fatura/i.test(t)) fim = true;
+    if (fim) continue;
+    const iCart = l.blocos.findIndex((b) => /^\d{4}\s*X{4}\s*X{4}\s*\d{4}$/i.test(b.s));
+    if (iCart >= 0) {
+      const fin = l.blocos[iCart].s.slice(-4);
+      const nome = (l.blocos[iCart - 1]?.s || '').replace(/^@\s*/, '').split(' ')[0];
+      portador = nome ? `${nome.charAt(0)}${nome.slice(1).toLowerCase()} ${fin}` : `Final ${fin}`;
+      dentro = true; continue;
+    }
+    if (/^data\b/i.test(t) && /descri/i.test(t)) { xR = l.blocos.find((b) => b.s === 'R$')?.x ?? null; dentro = true; continue; }
+    if (/^total (em|de compras)/i.test(t)) { dentro = false; continue; }
+    if (!dentro) continue;
+    const md = /^(\d{2})-(\d{2})-(\d{4})$/.exec(l.blocos[0]?.s || '');
+    if (!md) continue;
+    const resto = l.blocos.slice(1);
+    const nums = resto.filter((b) => /^-?[\d.]+,\d{2}-?$/.test(b.s));
+    const bValor = xR !== null ? nums.reduce((m, b) => (!m || Math.abs(b.x - xR) < Math.abs(m.x - xR) ? b : m), null) : nums[nums.length - 1];
+    if (!bValor) continue;
+    const valorPdf = valorBR(bValor.s);
+    if (!Number.isFinite(valorPdf) || valorPdf === 0) continue;
+    const txt = resto.filter((b) => !nums.includes(b)).map((b) => b.s).join(' ');
+    const mp = /\bPARC\s+(\d{2})\/(\d{2})/i.exec(txt);
+    const descricao = txt.replace(/\bPARC\s+\d{2}\/\d{2}/i, ' ').replace(/\\/g, ' ').replace(/\s+/g, ' ').trim();
+    let d = new Date(Number(md[3]), Number(md[2]) - 1, Number(md[1]));
+    const parcela = mp ? Number(mp[1]) : null; const parcelas = mp ? Number(mp[2]) : null;
+    if (parcela && parcela > 1) d = new Date(d.getFullYear(), d.getMonth() + (parcela - 1), d.getDate());
+    if (d > fechamento) d = new Date(fechamento);
+    if (d < inicio) d = new Date(inicio);
+    out.push({
+      data: iso(d), valor: -valorPdf, descricao,
+      parcela: parcela && parcelas >= 2 && parcela <= parcelas ? parcela : null,
+      parcelas: parcela && parcelas >= 2 && parcela <= parcelas ? parcelas : null,
+      portador, chave: null,
+    });
+  }
+  const compras = Math.round(out.filter((l) => l.valor < 0).reduce((s, l) => s - l.valor, 0) * 100) / 100;
+  const esperado = totalCompras ? valorBR(totalCompras[1]) : null;
+  const ok = esperado !== null && Math.abs(esperado - compras) < 0.01;
+  const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return {
+    formato: 'PDF (fatura do cartão)', conta: final ? `cartao${final[1]}` : 'cartao', cartao: true, linhas: out,
+    conferencia: {
+      ok,
+      texto: ok ? `Compras lidas: ${brl(compras)} = total da fatura.`
+        : `As compras lidas (${brl(compras)}) não batem com o total da fatura${esperado !== null ? ` (${brl(esperado)})` : ''}. Confira antes de importar.`,
+    },
+    cartaoInfo: {
+      diaFechamento: fechamento.getDate(), diaVencimento: Number(dv[1]),
+      limite: limite ? valorBR(limite[1]) : null,
+      vencimento: `${dv[3]}-${dv[2]}-${dv[1]}`,
+      total: totalPagar ? valorBR(totalPagar[1]) : null,
+    },
+  };
+}
+
 const BANCOS_PDF = [[/santander/i, 'Santander'], [/ita[uú]/i, 'Itaú'], [/bradesco/i, 'Bradesco'], [/banco do brasil|\bbb\.com/i, 'Banco do Brasil'],
   [/caixa econ/i, 'Caixa'], [/nubank|nu pagamentos/i, 'Nubank'], [/banco inter\b/i, 'Inter'], [/sicoob/i, 'Sicoob'], [/sicredi/i, 'Sicredi'], [/c6 ?bank/i, 'C6 Bank']];
 
@@ -354,11 +456,15 @@ export async function lerPDF(file) {
   const linhas = await linhasDoPDF(await file.arrayBuffer());
   if (!linhas.length) throw new Error('Este PDF não tem texto (parece uma foto/scan). Baixe o extrato pelo banco em PDF ou OFX.');
   const texto = linhas.map((l) => l.texto).join('\n');
-  const r = /detalhamento da fatura|resumo da fatura/i.test(texto) ? lerFatura(linhas) : lerConta(linhas);
+  const r = /demonstrativo de transa[cç][oõ]es/i.test(texto) && /fechamento da fatura/i.test(texto) ? lerFaturaEmpresa(linhas)
+    : /detalhamento da fatura|resumo da fatura/i.test(texto) ? lerFatura(linhas) : lerConta(linhas);
   // Banco e tipo de cliente (para sugerir o nome da conta nova): só pelo cabeçalho, sem guardar nomes
   const topo = linhas.filter((l) => l.pagina <= 2).map((l) => l.texto).join('\n');
   r.banco = BANCOS_PDF.find(([re]) => re.test(topo))?.[1] || null;
-  r.pessoa = /empresarial|vendas pj|\bcnpj\b|\bltda\b|\beireli\b|\bpessoa jur/i.test(topo) ? 'pj' : 'pf';
+  // Só o tipo de produto/conta: "LTDA" ou "CNPJ" aparecem também em Pix para empresas e no rodapé do banco
+  r.pessoa = (r.cartao ? /empresas (master|visa|elo)|empresarial|business|corporat/i
+    : /empresarial|vendas pj|\bconta pj\b|pessoa jur[ií]dica/i).test(topo) ? 'pj' : 'pf';
+  if (!r.banco && /esfera\.com/i.test(texto)) r.banco = 'Santander';
   r.consolidado = /extrato consolidado/i.test(topo);
   // Titular (nome que aparece logo acima de "Agência  Conta Corrente"): serve só para reconhecer
   // Pix/TED para o próprio nome como transferência entre as contas da pessoa, e não gasto
@@ -368,3 +474,4 @@ export async function lerPDF(file) {
   if (!r.linhas.length) throw new Error('Não encontrei movimentações neste PDF. Se for de outro banco, mande um exemplo para ajustarmos o leitor.');
   return r;
 }
+export const _linhasDoPDF = linhasDoPDF; // usado só nos testes do leitor

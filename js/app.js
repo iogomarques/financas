@@ -1,12 +1,12 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212155052';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212155052';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212155052';
-import { lerPlanilha } from './importer.js?v=20261212155052';
-import { normDesc } from './extrato.js?v=20261212155052';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212155052';
-import { ILUSTRA } from './ilustra.js?v=20261212155052';
-import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212155052';
-import { abrirImportacaoLote } from './importar.js?v=20261212155052';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212163744';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212163744';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212163744';
+import { lerPlanilha } from './importer.js?v=20261212163744';
+import { normDesc } from './extrato.js?v=20261212163744';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212163744';
+import { ILUSTRA } from './ilustra.js?v=20261212163744';
+import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212163744';
+import { abrirImportacaoLote } from './importar.js?v=20261212163744';
 
 const app = document.getElementById('app');
 const S = {
@@ -4542,7 +4542,7 @@ function cardSemClasses(tipo = 'despesa') {
   return tipo === 'receita'
     ? `<section class="card destaque-acao">
     <h2>Crie as categorias de receita</h2>
-    <p class="sub">Dizem <b>de onde veio</b> o dinheiro: Clientes e serviços, Rendimentos, Reembolsos… Comece com o modelo e ajuste depois.</p>
+    <p class="sub">Dizem <b>de onde veio</b> o dinheiro: Serviço, Locação, Rendimentos… Comece com o modelo e ajuste depois.</p>
     <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="receita">Usar o modelo de receitas</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
   </section>`
     : `<section class="card destaque-acao">

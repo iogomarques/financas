@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261212155052';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212155052';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212155052';
+import { palavrasChave } from './classes.js?v=20261212163744';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212163744';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212163744';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -108,17 +108,37 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       if (!mapa.has(k)) mapa.set(k, { chave: k, numero: x.lido.conta, cartao: !!x.lido.cartao, itens: [] });
       mapa.get(k).itens.push(i);
     });
-    grupos = [...mapa.values()].map((g) => {
+    // Faturas do mesmo cartão com número novo (cartão trocado): os cartões adicionais continuam os mesmos,
+    // então faturas que dividem algum final de cartão são da mesma conta.
+    const finais = (g) => new Set(g.itens.flatMap((i) => [String(lidos[i].lido.conta).slice(-4),
+      ...lidos[i].lido.linhas.map((l) => String(l.portador || '').slice(-4))]).filter((f) => /^\d{4}$/.test(f)));
+    const lista = [...mapa.values()].map((g) => ({ ...g, numeros: [g.numero] }));
+    for (let a = 0; a < lista.length; a++) {
+      for (let b = lista.length - 1; b > a; b--) {
+        if (!lista[a].cartao || !lista[b].cartao) continue;
+        const fa = finais(lista[a]);
+        if (![...finais(lista[b])].some((f) => fa.has(f))) continue;
+        lista[a].itens.push(...lista[b].itens); lista[a].numeros.push(...lista[b].numeros);
+        lista.splice(b, 1);
+      }
+    }
+    for (const g of lista) {
+      // o número mais recente identifica o cartão
+      g.itens.sort((x, y) => (ultimaData(lidos[x].lido) || '').localeCompare(ultimaData(lidos[y].lido) || ''));
+      g.numero = lidos[g.itens[g.itens.length - 1]].lido.conta;
+      g.chave = `${g.cartao ? 'c' : 'd'}|${g.numeros.sort().join('+')}`;
+    }
+    grupos = lista.map((g) => {
       const anterior = grupos.find((x) => x.chave === g.chave); // ao voltar, mantém a escolha
       const ex = lidos[g.itens[0]].lido;
-      const auto = contaPorNumero(g.numero, S.data.lancamentos);
+      const auto = g.numeros.map((n) => contaPorNumero(n, S.data.lancamentos)).find(Boolean) || null;
       const doTipo = S.data.categorias.filter((c) => c.ativo !== false && c.tipo === (g.cartao ? 'credito' : 'debito'));
       const pj = ex.pessoa === 'pj';
       return {
         ...g, banco: ex.banco, pessoa: ex.pessoa, auto,
         destino: anterior?.destino ?? (auto || (doTipo.length ? '' : 'nova')),
         nova: anterior?.nova ?? {
-          nome: g.cartao ? `Cartão ${ex.banco || ''}`.trim() : `${ex.banco || 'Conta'} ${pj ? 'empresa' : 'pessoal'}`,
+          nome: `${g.cartao ? 'Cartão ' : ''}${ex.banco || (g.cartao ? '' : 'Conta')} ${pj ? 'empresa' : 'pessoal'}`.replace(/\s+/g, ' ').trim(),
           subtipo: pj ? 'empresa' : 'corrente',
         },
       };
@@ -160,7 +180,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
                   </select></label>
                 ${g.destino === 'nova' ? `
                   <label class="campo"><span>Nome</span><input data-g="${gi}" data-c="nome" value="${esc(g.nova.nome)}" maxlength="80" required></label>
-                  ${g.cartao ? '' : `<div class="campo"><span>Gastos sem regra contam como</span>
+                  ${`<div class="campo"><span>Gastos sem regra contam como</span>
                     <div class="seg" role="radiogroup">${[['corrente', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) =>
                       `<label><input type="radio" name="sub-${gi}" data-g="${gi}" data-c="subtipo" value="${v}" ${g.nova.subtipo === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>`}` : ''}
               </div>
@@ -197,7 +217,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
   /* ---------------------------------------------------------------- 3. resumo */
   function planejar() {
     const contaDe = (g) => (g.destino === 'nova'
-      ? { id: `nova:${g.chave}`, nome: g.nova.nome.trim(), tipo: g.cartao ? 'credito' : 'debito', subtipo: g.cartao ? null : g.nova.subtipo }
+      ? { id: `nova:${g.chave}`, nome: g.nova.nome.trim(), tipo: g.cartao ? 'credito' : 'debito', subtipo: g.cartao ? (g.nova.subtipo === 'empresa' ? 'empresa' : null) : g.nova.subtipo }
       : S.data.categorias.find((c) => c.id === g.destino));
     const jaTem = new Set(S.data.lancamentos.filter((l) => l.chave).map((l) => l.chave));
     const vistas = new Set();
@@ -353,7 +373,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       if (g.destino === 'nova') {
         const nova = await S.store.saveCategoria({
           perfil_id: S.perfilId, nome: g.nova.nome.trim(), tipo: g.cartao ? 'credito' : 'debito', ordem: ++ordem, ativo: true,
-          subtipo: g.cartao ? null : g.nova.subtipo, banco: g.banco || null,
+          subtipo: g.cartao ? (g.nova.subtipo === 'empresa' ? 'empresa' : null) : g.nova.subtipo, banco: g.banco || null,
           saldo_inicial: saldo?.valor ?? null, saldo_desde: saldo?.desde || null,
         });
         S.data.categorias.push(nova);

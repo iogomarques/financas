@@ -27,6 +27,9 @@ organização 15% / 6× / 70%).
   **Vários arquivos de uma vez** (o ano inteiro, pessoa física e empresa): o site reconhece a conta pelo número,
   pula arquivo repetido e o que já foi importado, confere os saldos, cria a conta nova com o saldo inicial,
   separa transferências entre as próprias contas e aplicações automáticas, e já põe categoria no que tem certeza.
+  Faturas de cartão em PDF (pessoal, com vários cartões adicionais, e empresarial) são conferidas cartão a cartão
+  com o total do banco (estornos e IOF de compra no exterior incluídos); com a fatura importada, o pagamento dela
+  na conta vira transferência e o gasto conta só uma vez, compra por compra.
 - **Classificação que aprende**: o resto vai para Classificar com uma sugestão (um clique para confirmar,
   ou "Confirmar todas"). Cada confirmação ensina o site, e os gastos iguais de outros meses entram sozinhos.
   O modelo de categorias da família (com subcategorias) é criado em Categorias → "Completar com o modelo".

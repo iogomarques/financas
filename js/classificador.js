@@ -11,8 +11,8 @@
 //
 // "Certeza" é aplicada sozinha na importação; "sugestão" aparece na tela Classificar para
 // confirmar com um clique. Cada confirmação vira histórico e passa a valer como certeza.
-import { normDesc } from './extrato.js?v=20261212155052';
-import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261212155052';
+import { normDesc } from './extrato.js?v=20261212163744';
+import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261212163744';
 
 /* ------------------------------------------------------------ modelo de categorias
    Conjunto inicial (o mesmo que a família já usa): [nome, cor, lado padrão, subcategorias].
@@ -27,18 +27,18 @@ export const MODELO_CATEGORIAS = {
     ['Informática', '#3b82f6', 'empresa', ['Assinaturas', 'Implementação Sistema', 'Manutenção', 'Outros']],
     ['Moradia/Família', '#a855f7', 'pessoal', ['Alimentação', 'Assinaturas', 'Luz', 'Mercado', 'Saídas Família', 'Saúde', 'Telefones', 'Água', 'Outros']],
     ['Pagamentos Fornecedores', '#0ea5e9', 'empresa', ['AJEL', 'Bel Energy', 'CREA', 'Dinamins', 'Ecori', 'Transol', 'Outros']],
-    // um item por pessoa (crie em Categorias com o primeiro nome: o site reconhece o Pix para ela sozinho)
-    ['Pagamentos Funcionários', '#e11d48', 'empresa', ['Outros']],
+    // um item por pessoa, com o primeiro nome: o site reconhece sozinho o Pix para ela
+    ['Pagamentos Funcionários', '#e11d48', 'empresa', ['Alfredo', 'Elizomar', 'Gilbert', 'Iogo', 'Italo', 'Ivone', 'Outros']],
     ['Pró-Labore', '#84cc16', 'pessoal', ['Consórcios', 'IPTU', 'Investimento', 'Lazer', 'Reserva', 'Outros']],
     ['Transporte', '#78716c', null, ['Combustível', 'IPVA', 'Manutenção Veículo', 'Seguro', 'Outros']],
     ['Viagens', '#f59e0b', null, ['Alimentação', 'Combustível', 'Compras', 'Lazer', 'Outros']],
     ['Outros', '#94a3b8', null, []],
   ],
   receita: [
-    ['Clientes e serviços', '#10b981', 'empresa', []],
+    ['Serviço', '#22c55e', 'empresa', ['Consultoria', 'Contrato de Manutenção', 'Instalação', 'Manutenção', 'Visita Técnica', 'Outros']],
+    ['Locação', '#f97316', null, ['Outros']],
     ['Rendimentos', '#0ea5e9', null, []],
-    ['Reembolsos e estornos', '#64748b', null, []],
-    ['Outras receitas', '#94a3b8', null, []],
+    ['Outros', '#94a3b8', null, []],
   ],
 };
 
@@ -46,6 +46,7 @@ export const MODELO_CATEGORIAS = {
 const APELIDOS = {
   crea: ['conselho regional de eng'],
   dinamins: ['dynamis', 'dinamis'],
+  gilbert: ['gilberth'],
 };
 
 /* Nomes de subcategoria que são assunto (não pessoa/loja): não procuramos esses na descrição. */
@@ -73,7 +74,7 @@ const PALAVRAS = [
   [/saneago|agua e esgoto|sabesp|copasa|saneamento/, ['Moradia/Família > Água', 'Luz, água e gás'], false],
   [/telefon|\btim\b|timfixo|\bvivo\b|\bclaro\b|\boi\b|celular|internet|fibra/, ['Moradia/Família > Telefones', 'Telefone e internet'], false],
   [/supermerc|sendas|assai|atacad|carrefour|cencosud|hipermerc|mercearia|hortifr|acougue|casa de carne|\bmercado\b|comercio atacadista/, ['Moradia/Família > Mercado', 'Mercado'], false],
-  [/panificadora|\bpanif|padaria|lanchon|lanches|restaurant|ifood|bar e lanch|pizzar|churrasc|marmit|pamonh|sorvet|\bcafe\b|cafeteria|\bfood\b|acai|espetinho|jantinha|delicias|\bbob ?s\b/,
+  [/panificadora|\bpanif|padaria|lanchon|lanches|restaurant|ifood|bar e lanch|pizzar|churrasc|marmit|pamonh|sorvet|\bcafe\b|cafeteria|\bfood\b|99food|acai|espetinho|jantinha|delicias|\bbob ?s\b/,
     { empresa: ['Despesas de Instalação > Alimentação', 'Restaurantes e lanches'], pessoal: ['Moradia/Família > Alimentação', 'Restaurantes e lanches'] }, false],
   [/posto|combust|ipiranga|\bshell\b|petrobras|petro|br mania|gasolina|diesel/,
     { empresa: ['Despesas de Instalação > Combustível', 'Transporte > Combustível', 'Combustível'], pessoal: ['Transporte > Combustível', 'Combustível'] }, false],
@@ -81,23 +82,28 @@ const PALAVRAS = [
     { empresa: ['Despesas de Instalação > Pedágio', 'Transporte > Outros'], pessoal: ['Transporte > Outros', 'Viagens > Outros'] }, false],
   [/\bhotel\b|pousada|hosped|airbnb|booking/,
     { empresa: ['Despesas de Instalação > Hospedagem', 'Viagens > Outros'], pessoal: ['Viagens > Outros'] }, false],
-  [/\buber\b|\b99\s?(app|pop|taxi)\b|\btaxi\b/, ['Transporte > Outros'], false],
+  [/\buber\b|uberrides|\b99\s?(app|pop|taxi)\b|\btaxi\b|cabify|sitpass|\bmetro\b/, ['Transporte > Outros'], false],
   [/mecanic|auto ?pecas|auto ?center|pneu|borrachar|oficina|retifica|funilaria|lava jato|\bwash\b/,
     { empresa: ['Despesas de Instalação > Manutenção Veículo', 'Transporte > Manutenção Veículo'], pessoal: ['Transporte > Manutenção Veículo', 'Manutenção e serviços'] }, false],
   [/porto seguro|azul seguro|tokio marine|allianz|mapfre|hdi seguros|bradesco seguros|\bseguro\b/, ['Transporte > Seguro'], false],
   [/farmac|\bdrog|drogasil|\braia\b|pague menos|clinica|hospital|laborat|odonto|unimed/, ['Moradia/Família > Saúde', 'Saúde e farmácia'], false],
-  [/netflix|spotify|prime video|amazon prime|disney|youtube|google one|icloud|apple\.com|globoplay|deezer|hbo|max\.com/, ['Moradia/Família > Assinaturas', 'Assinaturas'], false],
+  [/netflix|spotify|melimais|prime video|amazon prime|disney|youtube|google one|icloud|apple\.com|globoplay|deezer|hbo|max\.com/, ['Moradia/Família > Assinaturas', 'Assinaturas'], false],
   [/microsoft|adobe|google workspace|gsuite|canva|dropbox|hostinger|hostgator|registro\.br|github/, ['Informática > Assinaturas', 'Assinaturas'], false],
   [/arquidiocese|diocese|paroquia|igreja|dizimo|santuario/, ['Moradia/Família > Outros', 'Outros'], false],
   [/materiais eletricos|material eletrico|eletricos|eletrica|ferrag|ferrament|parafus|material de constr|solar\b|irrig/, { empresa: ['Pagamentos Fornecedores > Outros', 'Fornecedores'], pessoal: ['Compras > Outros', 'Compras'] }, false],
+  [/decolar|latam|\bgol linhas|voeazul|azul linhas|smiles|123 ?milhas|localiza|movida|\bunidas\b|maxmilhas|hurb/, ['Viagens > Outros'], false],
+  [/joias|joalher|vivara|pandora|boticario|\bnatura\b|presente|floricultura/, ['Compras > Presentes', 'Compras'], false],
+  [/\bdell\b|kabum|samsung|apple store|eletronic|informatica|celulares|pichau|terabyte|positivo/, ['Compras > Tecnologia', 'Compras'], false],
+  [/puma|olympikus|centauro|netshoes|\bnike\b|adidas|sapato|calcados|enxova|outlet|\bmodas?\b|lofty/, ['Compras > Vestuário', 'Compras'], false],
   [/renner|riachuelo|\bc ?& ?a\b|\bcea\b|zara|hering|calcad|roupa|confec/, ['Compras > Vestuário', 'Compras'], false],
   [/magazine|americanas|shopee|mercado ?livre|mercadolivre|amazon|aliexpress|shein|casas bahia/, ['Compras > Outros', 'Compras'], false],
   [/pagamento cartao|fatura|cartao credito|fat\.? ?cartao/, ['Cartões de crédito', 'Fatura do cartão (sem detalhe)'], true],
 ];
 const PALAVRAS_RECEITA = [
   [/remuneracao|rendimento|juros sobre|\bcdb\b|resgate cdb/, ['Rendimentos'], true],
-  [/estorno|devolucao|reembolso|ressarc/, ['Reembolsos e estornos'], true],
-  [/cashback/, ['Rendimentos', 'Outras receitas'], true],
+  [/estorno|devolucao|reembolso|ressarc/, ['Reembolsos e estornos', 'Outros'], true],
+  [/cashback/, ['Rendimentos', 'Outros'], true],
+  [/aluguel|locacao/, ['Locação > Outros', 'Locação'], false],
 ];
 
 const norm = (s) => normDesc(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -234,7 +240,7 @@ export function criarClassificador({ classes = [], regras = [], lancamentos = []
     }
     // 6) dinheiro que entra na conta da empresa costuma ser de cliente (só sugestão)
     if (tipo === 'receita' && escopoConta === 'empresa') {
-      const c = resolver(['Clientes e serviços', 'Vendas / clientes', 'Serviços prestados']);
+      const c = resolver(['Serviço > Outros', 'Serviço', 'Clientes e serviços']);
       if (ok(c)) return { classe_id: c.id, escopo: 'empresa', por: 'palavra', certeza: false };
     }
     return { classe_id: null, escopo: escopoConta || 'pessoal', por: null, certeza: false };
