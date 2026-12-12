@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261212165956';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212165956';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212165956';
+import { palavrasChave } from './classes.js?v=20261212171207';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212171207';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212171207';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -16,7 +16,63 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
   const { S, mi, esc, fmtBRL, toast } = ctx;
   const dlg = document.createElement('dialog');
   dlg.className = 'editor largo lote';
-  const fechar = () => { dlg.close(); dlg.remove(); };
+  let ocupado = false; // lendo ou gravando: não deixa fechar
+  const segurar = (e) => { e.preventDefault(); e.returnValue = ''; };
+  const travar = (sim) => {
+    ocupado = sim;
+    if (sim) window.addEventListener('beforeunload', segurar); else window.removeEventListener('beforeunload', segurar);
+  };
+  const fechar = () => { if (ocupado) return; dlg.close(); dlg.remove(); };
+
+  /**
+   * Tela de carregamento animada: folhas entrando na pasta, etapas com ✓ e barra de progresso.
+   * carregamento(titulo, etapas) → { etapa(i, detalhe), progresso(fração, detalhe) }
+   */
+  function carregamento(titulo, etapas) {
+    dlg.innerHTML = `
+      <div class="carga" role="status" aria-live="polite">
+        <div class="carga-anim" aria-hidden="true">
+          <svg viewBox="0 0 120 100">
+            <g class="carga-folhas">
+              ${[0, 1, 2].map((i) => `<g class="carga-folha f${i}"><rect x="38" y="6" width="44" height="54" rx="5"/>
+                <path d="M46 20h28M46 29h28M46 38h18"/></g>`).join('')}
+            </g>
+            <path class="carga-pasta-tras" d="M14 46a6 6 0 0 1 6-6h24l8 8h48a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6z"/>
+            <path class="carga-pasta-frente" d="M10 58a6 6 0 0 1 6-6h88a6 6 0 0 1 6 6l-4 30a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6z"/>
+            <text class="carga-marca" x="60" y="80" text-anchor="middle">MQ$</text>
+          </svg>
+        </div>
+        <h2 class="carga-tit">${esc(titulo)}</h2>
+        <p class="carga-detalhe sub">&nbsp;</p>
+        <div class="carga-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <ol class="carga-etapas">${etapas.map((t) => `<li><span class="carga-marcador">${mi('check')}</span><span>${esc(t)}</span></li>`).join('')}</ol>
+        <p class="carga-aviso">${mi('info')} Pode levar alguns minutos. Deixe esta página aberta até terminar.</p>
+      </div>`;
+    const lis = [...dlg.querySelectorAll('.carga-etapas li')];
+    const barra = dlg.querySelector('.carga-barra');
+    const det = dlg.querySelector('.carga-detalhe');
+    let atual = 0;
+    const pintar = (frac) => {
+      const pct = Math.round(((atual + Math.max(0, Math.min(1, frac))) / etapas.length) * 100);
+      barra.firstElementChild.style.width = `${pct}%`;
+      barra.setAttribute('aria-valuenow', String(pct));
+    };
+    return {
+      etapa(i, detalhe = '') {
+        atual = i;
+        lis.forEach((li, k) => { li.className = k < i ? 'feita' : k === i ? 'atual' : ''; });
+        det.textContent = detalhe || '\u00a0';
+        pintar(0);
+      },
+      progresso(frac, detalhe) { if (detalhe != null) det.textContent = detalhe; pintar(frac); },
+      fim() { atual = etapas.length; lis.forEach((li) => { li.className = 'feita'; }); pintar(0); },
+    };
+  }
+  const tentar = async (fn, vezes = 4) => {
+    for (let i = 0; ; i++) {
+      try { return await fn(); } catch (e) { if (i >= vezes - 1) throw e; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); }
+    }
+  };
   let arquivos = [];   // File[]
   let lidos = [];      // { nome, lido?, erro?, repetidoDe }
   let grupos = [];     // contas encontradas nos arquivos
@@ -28,17 +84,17 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       <form>
         <header><h2>Importar extratos</h2></header>
         <div class="corpo">
-          <p class="sub">Mande <b>a pasta inteira</b>, com as subpastas: extratos e faturas, pessoal e empresa, tudo misturado.
-            O site separa sozinho extrato de conta e fatura de cartão, acha a conta de cada um e pula o que já foi importado.
-            Só PDF, OFX e CSV entram; o resto da pasta é ignorado. Nada sai do computador.</p>
-          <div class="lote-soltar" tabindex="0" role="button" aria-label="Escolher arquivos">
-            ${mi('drive_folder_upload')}
-            <b>Arraste a pasta ou os arquivos para cá</b>
+          <p class="sub">Vá <b>adicionando os arquivos</b>, em quantas vezes quiser: extratos e faturas, pessoal e empresa, tudo misturado.
+            No final, clique em <b>Enviar</b> e o site faz o resto: separa extrato de conta e fatura de cartão, acha a conta de cada um,
+            pula o que já foi importado e grava tudo conferido. Vale PDF, OFX ou CSV. Nada sai do computador antes de você enviar.</p>
+          <div class="lote-soltar" tabindex="0" role="button" aria-label="Adicionar arquivos">
+            ${mi('upload_file')}
+            <b>Arraste os arquivos para cá</b>
             <span>ou</span>
             <div class="lote-botoes">
-              <button type="button" class="btn primario" data-a="pasta">${mi('folder_open')}<span>Escolher pasta</span></button>
-              <button type="button" class="btn" data-a="arquivos">${mi('upload_file')}<span>Escolher arquivos</span></button>
+              <button type="button" class="btn primario" data-a="arquivos">${mi('add')}<span>Adicionar arquivos</span></button>
             </div>
+            <button type="button" class="lote-link" data-a="pasta">${mi('folder_open')} ou escolher uma pasta inteira</button>
             <input type="file" name="arquivos" accept="${FORMATOS}" multiple hidden>
             <input type="file" name="pasta" webkitdirectory multiple hidden>
           </div>
@@ -70,12 +126,13 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       lista.querySelectorAll('[data-tirar]').forEach((b) => b.addEventListener('click', () => { arquivos.splice(Number(b.dataset.tirar), 1); desenhar(); }));
       const pastas = new Set(arquivos.map((f) => caminho(f).split('/').slice(0, -1).join('/')).filter(Boolean));
       achados.innerHTML = arquivos.length
-        ? `${mi('check_circle')} <b>${arquivos.length} ${arquivos.length === 1 ? 'arquivo' : 'arquivos'}</b>${pastas.size ? ` em ${pastas.size} ${pastas.size === 1 ? 'pasta' : 'pastas'}` : ''}${ignorados ? ` · ${ignorados} ${ignorados === 1 ? 'outro arquivo ignorado' : 'outros arquivos ignorados'} (não é extrato)` : ''}. Pode juntar mais, ou ler.`
+        ? `${mi('check_circle')} <b>${arquivos.length} ${arquivos.length === 1 ? 'arquivo adicionado' : 'arquivos adicionados'}</b>${pastas.size > 1 ? ` de ${pastas.size} pastas` : ''}${ignorados ? ` · ${ignorados} ${ignorados === 1 ? 'outro arquivo ignorado' : 'outros arquivos ignorados'} (não é extrato)` : ''}. Adicione mais ou clique em Enviar.`
         : (ignorados ? `Nenhum extrato encontrado (${ignorados} ${ignorados === 1 ? 'arquivo ignorado' : 'arquivos ignorados'}).` : '');
       caixaLista.hidden = !arquivos.length;
       caixaLista.open = arquivos.length > 0 && arquivos.length <= 8;
+      form.querySelector('[data-a="arquivos"] span').textContent = arquivos.length ? 'Adicionar mais arquivos' : 'Adicionar arquivos';
       ok.disabled = !arquivos.length;
-      ok.textContent = arquivos.length > 1 ? `Ler ${arquivos.length} arquivos` : 'Ler arquivo';
+      ok.textContent = arquivos.length > 1 ? `Enviar ${arquivos.length} arquivos` : 'Enviar';
     };
     const juntar = (files) => {
       for (const f of files) {
@@ -99,8 +156,8 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
     inputPasta.addEventListener('change', () => { juntar(inputPasta.files); inputPasta.value = ''; });
     form.querySelector('[data-a="pasta"]').addEventListener('click', (e) => { e.stopPropagation(); inputPasta.click(); });
     form.querySelector('[data-a="arquivos"]').addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
-    zona.addEventListener('click', (e) => { if (e.target === zona || !e.target.closest('button')) inputPasta.click(); });
-    zona.addEventListener('keydown', (e) => { if (e.target === zona && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); inputPasta.click(); } });
+    zona.addEventListener('click', (e) => { if (!e.target.closest('button')) input.click(); });
+    zona.addEventListener('keydown', (e) => { if (e.target === zona && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); input.click(); } });
     zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('sobre'); });
     zona.addEventListener('dragleave', () => zona.classList.remove('sobre'));
     zona.addEventListener('drop', async (e) => {
@@ -114,26 +171,31 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
     desenhar();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      ok.disabled = true; ok.classList.add('ocupado');
-      const prog = form.querySelector('.lote-progresso');
+      travar(true);
+      const c = carregamento('Lendo os arquivos', ['Lendo cada arquivo', 'Separando extratos e faturas', 'Reconhecendo as contas']);
+      c.etapa(0);
       lidos = [];
       for (let i = 0; i < arquivos.length; i++) {
         const f = arquivos[i];
-        prog.textContent = `Lendo ${i + 1} de ${arquivos.length}: ${f.name}`;
-        ok.textContent = `Lendo ${Math.round((i / arquivos.length) * 100)}%`;
+        c.progresso(i / arquivos.length, `${i + 1} de ${arquivos.length} · ${f.name}`);
         try {
           const lido = await lerExtrato(f);
           lidos.push(lido.linhas.length ? { nome: f.name, lido } : { nome: f.name, erro: 'Nenhuma movimentação encontrada.' });
         } catch (ex) { lidos.push({ nome: f.name, erro: ex.message }); }
       }
-      ok.classList.remove('ocupado'); ok.textContent = arquivos.length > 1 ? `Ler ${arquivos.length} arquivos` : 'Ler arquivo';
+      c.etapa(1, `${lidos.filter((x) => x.lido && !x.lido.cartao).length} extratos de conta · ${lidos.filter((x) => x.lido?.cartao).length} faturas de cartão`);
       const rep = arquivosRepetidos(lidos);
       lidos.forEach((x, i) => { x.repetidoDe = rep[i] >= 0 ? lidos[rep[i]].nome : null; });
+      await new Promise((r) => setTimeout(r, 350));
+      c.etapa(2);
       montarGrupos();
+      await new Promise((r) => setTimeout(r, 350));
+      travar(false);
       if (!grupos.length) {
-        const erro = form.querySelector('.erro-msg');
+        passoArquivos();
+        const erro = dlg.querySelector('.erro-msg');
         erro.textContent = lidos.map((x) => `${x.nome}: ${x.erro}`).join(' · ');
-        erro.hidden = false; ok.disabled = false; prog.textContent = '';
+        erro.hidden = false;
         return;
       }
       passoContas();
@@ -401,84 +463,161 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
     form.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const btn = form.querySelector('[type="submit"]');
-      btn.disabled = true; btn.classList.add('ocupado');
-      try { await importar(plano); } catch (ex) {
-        toast(`Erro ao importar: ${ex.message}`, 'erro');
-        btn.disabled = false; btn.classList.remove('ocupado');
-      }
+      await importar(plano);
     });
   }
 
   async function importar(plano) {
-    // 1) contas novas (com o saldo de antes do primeiro extrato) e saldo inicial das contas ainda sem saldo
-    const ids = new Map();
-    let ordem = S.data.categorias.length;
-    for (const g of grupos) {
-      const doGrupo = g.itens.map((i) => lidos[i]).filter((x) => !x.repetidoDe);
-      const saldo = g.cartao ? null : saldoInicialDe(doGrupo);
-      if (g.destino === 'nova') {
-        const nova = await S.store.saveCategoria({
-          perfil_id: S.perfilId, nome: g.nova.nome.trim(), tipo: g.cartao ? 'credito' : 'debito', ordem: ++ordem, ativo: true,
-          subtipo: g.cartao ? (g.nova.subtipo === 'empresa' ? 'empresa' : null) : g.nova.subtipo, banco: g.banco || null,
-          saldo_inicial: saldo?.valor ?? null, saldo_desde: saldo?.desde || null,
-        });
-        S.data.categorias.push(nova);
-        ids.set(`nova:${g.chave}`, nova);
-      } else if (saldo) {
-        const c = S.data.categorias.find((x) => x.id === g.destino);
-        const semMov = !S.data.lancamentos.some((l) => l.categoria_id === c.id);
-        if (c && c.saldo_inicial == null && semMov) Object.assign(c, await S.store.saveCategoria({ ...c, saldo_inicial: saldo.valor, saldo_desde: saldo.desde }));
+    travar(true);
+    const c = carregamento('Colocando os dados no site', [
+      'Criando as contas', 'Gravando as movimentações', 'Conferindo se chegou tudo', 'Ajustando transferências', 'Atualizando o site',
+    ]);
+    try {
+      // 1) contas novas (com o saldo de antes do primeiro extrato) e saldo inicial das contas ainda sem saldo
+      c.etapa(0);
+      const ids = new Map();
+      let ordem = S.data.categorias.length;
+      for (const g of grupos) {
+        const doGrupo = g.itens.map((i) => lidos[i]).filter((x) => !x.repetidoDe);
+        const saldo = g.cartao ? null : saldoInicialDe(doGrupo);
+        if (g.destino === 'nova') {
+          // já criada numa tentativa anterior: reaproveita (não cria duas vezes)
+          if (!g.criada) {
+            g.criada = await tentar(() => S.store.saveCategoria({
+              perfil_id: S.perfilId, nome: g.nova.nome.trim(), tipo: g.cartao ? 'credito' : 'debito', ordem: ++ordem, ativo: true,
+              subtipo: g.cartao ? (g.nova.subtipo === 'empresa' ? 'empresa' : null) : g.nova.subtipo, banco: g.banco || null,
+              saldo_inicial: saldo?.valor ?? null, saldo_desde: saldo?.desde || null,
+            }));
+            S.data.categorias.push(g.criada);
+          }
+          ids.set(`nova:${g.chave}`, g.criada);
+        } else if (saldo) {
+          const conta = S.data.categorias.find((x) => x.id === g.destino);
+          const semMov = !S.data.lancamentos.some((l) => l.categoria_id === conta?.id);
+          if (conta && conta.saldo_inicial == null && semMov) Object.assign(conta, await tentar(() => S.store.saveCategoria({ ...conta, saldo_inicial: saldo.valor, saldo_desde: saldo.desde })));
+        }
       }
-    }
-    // fatura do cartão: fechamento, vencimento e limite da fatura mais recente
-    for (const g of grupos.filter((x) => x.cartao)) {
-      const ultima = g.itens.map((i) => lidos[i]).filter((x) => !x.repetidoDe && x.lido.cartaoInfo)
-        .sort((a, b) => String(a.lido.cartaoInfo.vencimento).localeCompare(String(b.lido.cartaoInfo.vencimento))).pop();
-      const c = ids.get(`nova:${g.chave}`) || S.data.categorias.find((x) => x.id === g.destino);
-      if (!ultima || !c) continue;
-      const ci = ultima.lido.cartaoInfo;
-      const mud = { dia_fechamento: ci.diaFechamento, dia_vencimento: ci.diaVencimento, limite: ci.limite || c.limite || null };
-      if (mud.dia_fechamento !== c.dia_fechamento || mud.dia_vencimento !== c.dia_vencimento || mud.limite !== c.limite) {
-        Object.assign(c, await S.store.saveCategoria({ ...c, ...mud }));
+      // fatura do cartão: fechamento, vencimento e limite da fatura mais recente
+      for (const g of grupos.filter((x) => x.cartao)) {
+        const ultima = g.itens.map((i) => lidos[i]).filter((x) => !x.repetidoDe && x.lido.cartaoInfo)
+          .sort((a, b) => String(a.lido.cartaoInfo.vencimento).localeCompare(String(b.lido.cartaoInfo.vencimento))).pop();
+        const conta = ids.get(`nova:${g.chave}`) || S.data.categorias.find((x) => x.id === g.destino);
+        if (!ultima || !conta) continue;
+        const ci = ultima.lido.cartaoInfo;
+        const mud = { dia_fechamento: ci.diaFechamento, dia_vencimento: ci.diaVencimento, limite: ci.limite || conta.limite || null };
+        if (mud.dia_fechamento !== conta.dia_fechamento || mud.dia_vencimento !== conta.dia_vencimento || mud.limite !== conta.limite) {
+          Object.assign(conta, await tentar(() => S.store.saveCategoria({ ...conta, ...mud })));
+        }
       }
+      // 2) movimentações, em partes (cada parte tenta de novo sozinha se a internet falhar)
+      const novos = plano.linhas.map((x) => {
+        const conta = ids.get(x.conta.id) || x.conta;
+        const { l } = x;
+        const parc = x.destino !== 'despesa' ? null
+          : l.parcelas ? { parcela: l.parcela, parcelas: l.parcelas }
+          : ctx.detectarParcela(l.descricao, { cartao: conta.tipo === 'credito' });
+        return {
+          perfil_id: S.perfilId, data: l.data, descricao: String(l.descricao).slice(0, 200), valor: Math.round(Math.abs(l.valor) * 100) / 100,
+          destino: x.destino, categoria_id: conta.id, classe_id: x.classe_id,
+          sentido: l.valor < 0 ? 'saida' : 'entrada', escopo: x.escopo, origem: 'extrato', conta: conta.nome, chave: l.chave,
+          recorrencia: parc ? 'parcelada' : null, parcela: parc?.parcela || null, parcelas: parc?.parcelas || null,
+          portador: l.portador || null,
+        };
+      });
+      const total = novos.length;
+      const fmtN = (n) => n.toLocaleString('pt-BR');
+      c.etapa(1, `0 de ${fmtN(total)}`);
+      await S.store.importarLancamentos(novos, (feitos) => c.progresso(feitos / total, `${fmtN(feitos)} de ${fmtN(total)}`));
+
+      // 3) conferência: lê tudo de novo do banco e procura cada movimentação pela chave; o que faltar vai de novo
+      c.etapa(2, 'Lendo de volta o que foi gravado…');
+      let faltam = [];
+      for (let rodada = 1; rodada <= 3; rodada++) {
+        await tentar(() => ctx.recarregar());
+        const noSite = new Set(S.data.lancamentos.filter((l) => l.perfil_id === S.perfilId && l.chave).map((l) => l.chave));
+        faltam = novos.filter((n) => n.chave && !noSite.has(n.chave));
+        c.progresso(rodada / 3, faltam.length ? `${fmtN(faltam.length)} ainda não chegaram; enviando de novo (vez ${rodada} de 3)…` : `${fmtN(total)} de ${fmtN(total)} conferidas`);
+        if (!faltam.length) break;
+        await S.store.importarLancamentos(faltam);
+      }
+      if (faltam.length) throw new Error(`${fmtN(faltam.length)} movimentações não chegaram ao banco mesmo depois de 3 tentativas.`);
+
+      // 4) transferências com o que já estava no site e nomes do titular
+      c.etapa(3);
+      const chavesPlano = new Set(novos.map((n) => n.chave).filter(Boolean));
+      if (plano.corrigirExistentes.length) await tentar(() => ctx.virarTransferencia(plano.corrigirExistentes));
+      const meus = ctx.prefs().meus_nomes || [];
+      const novosNomes = titulares().filter((n) => !meus.some((m) => normDesc(m) === normDesc(n)));
+      if (novosNomes.length) await tentar(() => ctx.salvarMeusNomes([...meus, ...novosNomes]));
+
+      // 5) recarrega tudo e redesenha o site com os dados novos
+      c.etapa(4);
+      await tentar(() => ctx.recarregar());
+      const gravados = S.data.lancamentos.filter((l) => l.perfil_id === S.perfilId && chavesPlano.has(l.chave));
+      c.fim();
+      await new Promise((r) => setTimeout(r, 400));
+      travar(false);
+      telaPronto(gravados, total, grupos.filter((g) => g.criada).length);
+    } catch (ex) {
+      travar(false);
+      telaErro(ex, plano);
     }
-    // 2) movimentações
-    const novos = plano.linhas.map((x) => {
-      const conta = ids.get(x.conta.id) || x.conta;
-      const { l } = x;
-      const parc = x.destino !== 'despesa' ? null
-        : l.parcelas ? { parcela: l.parcela, parcelas: l.parcelas }
-        : ctx.detectarParcela(l.descricao, { cartao: conta.tipo === 'credito' });
-      return {
-        perfil_id: S.perfilId, data: l.data, descricao: String(l.descricao).slice(0, 200), valor: Math.round(Math.abs(l.valor) * 100) / 100,
-        destino: x.destino, categoria_id: conta.id, classe_id: x.classe_id,
-        sentido: l.valor < 0 ? 'saida' : 'entrada', escopo: x.escopo, origem: 'extrato', conta: conta.nome, chave: l.chave,
-        recorrencia: parc ? 'parcelada' : null, parcela: parc?.parcela || null, parcelas: parc?.parcelas || null,
-        portador: l.portador || null,
-      };
-    });
-    const inseridos = await S.store.importarLancamentos(novos);
-    S.data.lancamentos.push(...inseridos);
-    if (plano.corrigirExistentes.length) await ctx.virarTransferencia(plano.corrigirExistentes);
-    // guarda os titulares em "Meus nomes" (Ajustes) para as próximas importações e para a conferência
-    const meus = ctx.prefs().meus_nomes || [];
-    const novosNomes = titulares().filter((n) => !meus.some((m) => normDesc(m) === normDesc(n)));
-    if (novosNomes.length) await ctx.salvarMeusNomes([...meus, ...novosNomes]);
-    // 3) leva para Classificar no mês mais recente que ainda tem pendência
-    const pend = [...ctx.semClasse(inseridos), ...ctx.receitasSemClasse(inseridos)].map((l) => l.data).sort();
-    const auto = inseridos.filter((l) => l.classe_id).length;
-    toast(`${inseridos.length.toLocaleString('pt-BR')} importadas · ${auto.toLocaleString('pt-BR')} já com categoria${pend.length ? ` · ${pend.length} para classificar` : ''}.`);
-    fechar();
-    if (pend.length) {
+  }
+
+  function telaPronto(gravados, total, contasNovas) {
+    const fmtN = (n) => n.toLocaleString('pt-BR');
+    const pend = [...ctx.semClasse(gravados), ...ctx.receitasSemClasse(gravados)].map((l) => l.data).sort();
+    const auto = gravados.filter((l) => l.classe_id).length;
+    const transf = gravados.filter((l) => l.destino === 'transferencia').length;
+    dlg.innerHTML = `
+      <div class="carga pronto">
+        <div class="carga-ok" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+        <h2 class="carga-tit">Tudo certo!</h2>
+        <p class="sub">${fmtN(gravados.length)} de ${fmtN(total)} movimentações gravadas e conferidas uma a uma no banco.</p>
+        <div class="lote-numeros">
+          <div><b>${fmtN(gravados.length)}</b><span>movimentações novas</span></div>
+          <div><b>${fmtN(auto)}</b><span>já com categoria</span></div>
+          <div><b>${fmtN(pend.length)}</b><span>para confirmar em Classificar</span></div>
+          <div><b>${fmtN(transf)}</b><span>transferências e aplicações</span></div>
+        </div>
+        ${contasNovas ? `<p class="sub">${contasNovas} ${contasNovas === 1 ? 'conta nova criada' : 'contas novas criadas'}, com o saldo inicial e os dados do cartão.</p>` : ''}
+        <div class="carga-acoes">
+          <button type="button" class="btn" data-a="fechar">Fechar</button>
+          ${pend.length ? `<button type="button" class="btn primario" data-a="classificar">${mi('sell')}<span>Classificar agora</span></button>` : ''}
+        </div>
+      </div>`;
+    const ir = (destino) => {
+      fechar();
+      if (!destino || location.hash === destino) ctx.render(); else location.hash = destino;
+    };
+    dlg.querySelector('[data-a="fechar"]').addEventListener('click', () => ir(null));
+    dlg.querySelector('[data-a="classificar"]')?.addEventListener('click', () => {
       const [a, m] = pend[pend.length - 1].split('-').map(Number);
-      const destino = `#/classificar/${a}/${m}`;
-      if (location.hash === destino) ctx.render(); else location.hash = destino;
-    } else ctx.render();
+      ir(`#/classificar/${a}/${m}`);
+    });
+    ctx.render();
+    dlg.querySelector('.carga-acoes .primario, [data-a="fechar"]')?.focus();
+  }
+
+  function telaErro(ex, plano) {
+    dlg.innerHTML = `
+      <div class="carga erro">
+        <div class="carga-ok erro" aria-hidden="true">${mi('wifi_off')}</div>
+        <h2 class="carga-tit">A importação parou no meio</h2>
+        <p class="sub">${esc(ex.message || String(ex))}</p>
+        <p class="sub">Nada se perde e nada fica duplicado: o que já foi gravado fica, e ao tentar de novo o site envia só o que falta.
+          Confira a internet e clique em <b>Tentar de novo</b>.</p>
+        <div class="carga-acoes">
+          <button type="button" class="btn" data-a="fechar">Fechar</button>
+          <button type="button" class="btn primario" data-a="denovo">${mi('refresh')}<span>Tentar de novo</span></button>
+        </div>
+      </div>`;
+    dlg.querySelector('[data-a="fechar"]').addEventListener('click', () => { fechar(); ctx.render(); });
+    dlg.querySelector('[data-a="denovo"]').addEventListener('click', () => importar(plano));
   }
 
   document.body.appendChild(dlg);
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); }); // fechar() não fecha enquanto lê/grava
   passoArquivos();
   dlg.showModal();
   void ano; void mes;

@@ -1,12 +1,12 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212165956';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212165956';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212165956';
-import { lerPlanilha } from './importer.js?v=20261212165956';
-import { normDesc } from './extrato.js?v=20261212165956';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212165956';
-import { ILUSTRA } from './ilustra.js?v=20261212165956';
-import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212165956';
-import { abrirImportacaoLote } from './importar.js?v=20261212165956';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212171207';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212171207';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212171207';
+import { lerPlanilha } from './importer.js?v=20261212171207';
+import { normDesc } from './extrato.js?v=20261212171207';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212171207';
+import { ILUSTRA } from './ilustra.js?v=20261212171207';
+import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212171207';
+import { abrirImportacaoLote } from './importar.js?v=20261212171207';
 
 const app = document.getElementById('app');
 const S = {
@@ -2103,6 +2103,8 @@ function importarExtratos({ ano, mes } = {}) {
   abrirImportacaoLote({
     S, mi, esc, fmtBRL, toast, render, MESES_CURTO, sentidoDe, prefs, detectarTransferencia, tipoClasseDe,
     sugerirClasse, detectarParcela, virarTransferencia, semClasse, receitasSemClasse,
+    // relê tudo do banco (usado na conferência da importação); o perfil aberto continua o mesmo
+    recarregar: async () => { const d = await S.store.load(); if (!d.perfis.some((p) => p.id === S.perfilId)) throw new Error('Perfil não encontrado ao recarregar.'); S.data = d; },
     salvarMeusNomes: async (nomes) => { S.data.prefs[S.perfilId] = await S.store.savePrefs(S.perfilId, { ...prefs(), meus_nomes: nomes }); },
   }, { ano, mes });
 }

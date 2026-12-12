@@ -10,7 +10,7 @@
 //     meses:       [{perfil_id, ano, mes, receita, investimento, rendimento, saldo_inicial, despesas, formulas, observacao}],
 //     lancamentos: [{id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave}],
 //     prefs:       { [perfil_id]: {pct_investir, meses_reserva, pct_max_gasto} } }
-import { uid } from './util.js?v=20261212165956';
+import { uid } from './util.js?v=20261212171207';
 
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
@@ -125,7 +125,7 @@ function localStore() {
     async saveLancamento(l) { return upsert('lancamentos', l); },
     async deleteLancamento(id) { remove('lancamentos', id); },
     /** Insere vários; os que já existem (mesma chave) são ignorados. Devolve só os novos. */
-    async importarLancamentos(lista) {
+    async importarLancamentos(lista, aoAvancar) {
       const db = read();
       const chaves = new Set(db.lancamentos.filter((x) => x.chave).map((x) => `${x.perfil_id}|${x.chave}`));
       const novos = [];
@@ -137,6 +137,7 @@ function localStore() {
         if (l.chave) chaves.add(`${l.perfil_id}|${l.chave}`);
       }
       write(db);
+      aoAvancar?.(lista.length, lista.length);
       return novos;
     },
     /** Muda os mesmos campos (ex.: categoria e lado) em vários lançamentos de uma vez. */
@@ -185,8 +186,26 @@ async function supabaseStore(cfg) {
     auth: { persistSession: true, autoRefreshToken: true },
   });
   const check = ({ data, error }) => {
-    if (error) throw new Error(error.message);
+    if (error) {
+      const e = new Error(error.message);
+      // erro de dado/regra (não adianta tentar de novo) × erro de rede/servidor (tenta de novo)
+      e.permanente = /^(22|23|42|PGRST1)/.test(String(error.code || ''));
+      throw e;
+    }
     return data;
+  };
+  // Internet instável: tenta de novo (1 s, 2 s, 4 s, 8 s, 15 s) antes de desistir
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const comTentativas = async (fn, vezes = 6) => {
+    let ultimo;
+    for (let i = 0; i < vezes; i++) {
+      try { return await fn(); } catch (e) {
+        ultimo = e;
+        if (e.permanente) throw e;
+        if (i < vezes - 1) await espera(Math.min(15000, 1000 * 2 ** i));
+      }
+    }
+    throw ultimo;
   };
 
   // ---- Contas salvas neste aparelho (para trocar de conta sem digitar a senha de novo).
@@ -350,7 +369,7 @@ async function supabaseStore(cfg) {
       // Lançamentos podem passar de 1000 linhas (limite por consulta): busca em páginas.
       const lancamentos = [];
       for (let de = 0; ; de += 1000) {
-        const pagina = check(await sb.from('fin_lancamentos').select(LANC_COLS).order('data').order('id').range(de, de + 999));
+        const pagina = await comTentativas(async () => check(await sb.from('fin_lancamentos').select(LANC_COLS).order('data').order('id').range(de, de + 999)));
         lancamentos.push(...pagina.map(numLanc));
         if (pagina.length < 1000) break;
       }
@@ -399,14 +418,16 @@ async function supabaseStore(cfg) {
       check(await sb.from('fin_lancamentos').delete().eq('id', id));
     },
     /** Insere vários; os que já existem (mesma chave) são ignorados pelo banco. Devolve só os novos. */
-    async importarLancamentos(lista) {
+    // Em partes de 200, cada parte com novas tentativas. Repetir é seguro: a mesma chave nunca entra duas vezes.
+    async importarLancamentos(lista, aoAvancar) {
       const novos = [];
-      for (let i = 0; i < lista.length; i += 500) {
-        const parte = lista.slice(i, i + 500).map(limpaLanc);
-        const r = check(await sb.from('fin_lancamentos')
+      for (let i = 0; i < lista.length; i += 200) {
+        const parte = lista.slice(i, i + 200).map(limpaLanc);
+        const r = await comTentativas(async () => check(await sb.from('fin_lancamentos')
           .upsert(parte, { onConflict: 'user_id,perfil_id,chave', ignoreDuplicates: true })
-          .select(LANC_COLS));
+          .select(LANC_COLS)));
         novos.push(...r.map(numLanc));
+        aoAvancar?.(Math.min(i + 200, lista.length), lista.length);
       }
       return novos;
     },
@@ -414,7 +435,7 @@ async function supabaseStore(cfg) {
     async atualizarLancamentos(ids, mudanca) {
       const out = [];
       for (let i = 0; i < ids.length; i += 200) {
-        const r = check(await sb.from('fin_lancamentos').update(mudanca).in('id', ids.slice(i, i + 200)).select(LANC_COLS));
+        const r = await comTentativas(async () => check(await sb.from('fin_lancamentos').update(mudanca).in('id', ids.slice(i, i + 200)).select(LANC_COLS)));
         out.push(...r.map(numLanc));
       }
       return out;
