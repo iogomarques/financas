@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261212175606';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212175606';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212175606';
+import { palavrasChave } from './classes.js?v=20261212185448';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212185448';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212185448';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;

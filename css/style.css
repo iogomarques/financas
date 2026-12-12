@@ -2541,3 +2541,24 @@ dialog.modelo-fam h3.sub-secao { margin: .2rem 0 -.4rem; }
 .modelo-item small { display: block; color: var(--muted); }
 .modelo-item.feito { opacity: .65; cursor: default; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+
+/* Classificar rápido: atalhos, busca de categoria, teclado */
+.grupo:focus-visible, .grupo:focus { outline: 2px solid var(--cor-laranja); outline-offset: 2px; }
+.grupo-cab-dir { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.btn.pequeno { padding: .3rem .7rem; font-size: .82rem; min-height: 0; }
+.chips-rapidas .chip kbd { font: inherit; font-size: .7rem; font-weight: 700; min-width: 1.15rem; padding: 0 .25rem; border-radius: 5px;
+  background: color-mix(in srgb, var(--cor) 28%, var(--surface)); color: var(--text); text-align: center; }
+.chips-sub-tit { align-self: center; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.class-busca { display: flex; align-items: center; gap: .5rem; padding: .45rem .75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.class-busca:focus-within { border-color: var(--accent); }
+.class-busca svg, .class-busca .mi { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.class-busca input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; color: var(--text); min-width: 0; }
+.class-todas summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .88rem; margin-bottom: .5rem; }
+.class-todas { display: grid; gap: .5rem; }
+.class-teclas kbd { font: inherit; font-size: .75rem; font-weight: 700; padding: 0 .35rem; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
+.acoes.centro, .hint.centro { justify-content: center; text-align: center; }
+.conferencia summary.conf-cab { display: flex; align-items: baseline; gap: .6rem; cursor: pointer; list-style: none; }
+.conferencia summary.conf-cab::-webkit-details-marker { display: none; }
+.conferencia summary.conf-cab h2 { margin: 0; }
+.conferencia summary.conf-cab .sub { color: var(--accent); font-weight: 600; }
+.conferencia details[open] summary .sub { display: none; }

@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212175606';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212175606';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212175606';
-import { lerPlanilha } from './importer.js?v=20261212175606';
-import { normDesc } from './extrato.js?v=20261212175606';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212175606';
-import { ILUSTRA } from './ilustra.js?v=20261212175606';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261212175606';
-import { CORES_CATEGORIA } from './icones.js?v=20261212175606';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261212175606';
-import { abrirImportacaoLote } from './importar.js?v=20261212175606';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212185448';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212185448';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212185448';
+import { lerPlanilha } from './importer.js?v=20261212185448';
+import { normDesc } from './extrato.js?v=20261212185448';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212185448';
+import { ILUSTRA } from './ilustra.js?v=20261212185448';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261212185448';
+import { CORES_CATEGORIA } from './icones.js?v=20261212185448';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261212185448';
+import { abrirImportacaoLote } from './importar.js?v=20261212185448';
 
 const app = document.getElementById('app');
 const S = {
@@ -385,8 +385,10 @@ async function excluirLancamentos(ids) {
 function blocoConferencia(problemas) {
   if (!problemas.length) return '';
   const icone = { transferencia: '⇄', duplicado: '⧉', aviso: '!' };
+  // Com muitos itens, fica recolhido para não esconder a fila de classificar
+  const recolher = problemas.length > 3;
   return `<section class="card conferencia">
-    <h2>Conferir (${problemas.length})</h2>
+    <details ${recolher ? '' : 'open'}><summary class="conf-cab"><h2>Conferir (${problemas.length})</h2>${recolher ? '<span class="sub">ver</span>' : ''}</summary>
     <p class="sub">O site encontrou movimentações que podem distorcer as contas. Confira e corrija com um clique — ou marque "Está certo".</p>
     ${problemas.map((p, i) => `
       <div class="problema ${p.tipo}" data-p="${i}">
@@ -398,6 +400,7 @@ function blocoConferencia(problemas) {
           </div>
         </div>
       </div>`).join('')}
+    </details>
   </section>`;
 }
 function bindConferencia(main, problemas) {
@@ -1230,6 +1233,7 @@ const PALETA = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#06b6d4'
 /** Cor de um cartão/conta nos gráficos e bolinhas: a do modelo escolhido (sempre visível no claro e no escuro); sem modelo, uma da paleta. */
 const corCat = (cat) => (cat?.estilo && ESTILOS[cat.estilo]?.cor) || PALETA[Math.max(0, cats().findIndex((c) => c.id === cat.id)) % PALETA.length];
 const anterior = (ano, mes) => (mes === 1 ? { ano: ano - 1, mes: 12 } : { ano, mes: mes - 1 });
+const proximo = (ano, mes) => (mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 });
 const seguinte = (ano, mes) => (mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 });
 
 /** "↑ 12% vs out" — menorMelhor: para despesas, subir é ruim (vermelho). */
@@ -2238,7 +2242,7 @@ function avisosDoMes(ano, mes, t, tAnt) {
     const dias = Math.round((new Date(`${f.venc}T12:00`) - new Date(`${hoje}T12:00`)) / 864e5);
     if (f.status === 'vencida') {
       avisos.push({ tom: 'alerta', img: 'cartoes', ordem: 0, link: `#/cartoes${sm}/${c.id}`,
-        txt: `<b>Fatura do ${nome} sem pagamento encontrado.</b> Venceu dia ${fmtDia(f.venc)}: ${fmtBRL(f.total)}. Se já pagou, importe o extrato da conta que pagou.` });
+        txt: `<b>Fatura do ${nome} sem pagamento encontrado.</b> Venceu dia ${fmtDia(f.venc)}: ${fmtBRL(f.total)}. Se já pagou, importe o extrato da conta que pagou ou abra a fatura e toque em "Marcar como paga".` });
     } else if (f.status !== 'paga' && dias >= 0 && dias <= 10) {
       avisos.push({ tom: dias <= 3 ? 'alerta' : 'info', img: 'cartoes', ordem: 1, link: `#/cartoes${sm}/${c.id}`,
         txt: `<b>Fatura do ${nome} vence ${dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`}</b> (dia ${fmtDia(f.venc)}): ${fmtBRL(f.total)}.` });
@@ -3149,6 +3153,9 @@ const isoDe = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getD
 /** Dia d no mês (ano, mes), sem passar do último dia (ex.: dia 31 em fevereiro = 28/29). */
 const diaNoMes = (ano, mes, d) => new Date(ano, mes - 1, Math.min(d, new Date(ano, mes, 0).getDate()));
 const somaValores = (ls) => ls.reduce((s, l) => s + l.valor, 0);
+/** Lançamento que é o pagamento da fatura do cartão ("PAGAMENTO DE FATURA", "DEB AUTOM DE FATURA",
+    "PAGAMENTO CARTAO CREDITO", "DEBITO AUT. FAT.CARTAO") e não um estorno de compra. */
+const ehPagamentoFatura = (l) => /(pagamento|pagto|pgto|deb\.? ?autom?\.?|debito aut\.?) ?(de |da )?(fatura|fat\.? ?cartao|cartao)|pagamento recebido|pagamento cartao/.test(normDesc(l.descricao || ''));
 const STATUS_FATURA = {
   aberta: { nome: 'Aberta', cls: '' },
   fechada: { nome: 'Fechada · a pagar', cls: 'aviso' },
@@ -3174,20 +3181,27 @@ function faturaDoMes(cat, ano, mes) {
   const ini = isoDe(de), fim = isoDe(fech), vencIso = isoDe(venc);
   const doCartao = S.data.lancamentos.filter((l) => l.categoria_id === cat.id && l.data >= ini && l.data <= fim);
   const compras = doCartao.filter((l) => l.destino === 'despesa').sort((a, b) => b.data.localeCompare(a.data));
-  const estornos = doCartao.filter((l) => l.destino !== 'despesa' && l.destino !== 'transferencia' && sentidoDe(l) === 'entrada');
+  // Estornos e créditos no cartão (mesmo os que entraram como transferência) abatem a fatura; o pagamento dela não.
+  const estornos = doCartao.filter((l) => l.destino !== 'despesa' && sentidoDe(l) === 'entrada' && !ehPagamentoFatura(l));
   const total = round2(somaValores(compras) - somaValores(estornos));
-  // Pagamento: "pagamento recebido" no próprio cartão, ou transferência saindo de outra conta com o mesmo valor
-  // (entre o fechamento e uma semana depois do vencimento)
-  const ate = new Date(venc); ate.setDate(ate.getDate() + 7);
-  const janIni = fim, janFim = isoDe(ate);
-  const naJanela = (l) => l.destino === 'transferencia' && l.data > janIni && l.data <= janFim;
-  const pagoNoCartao = somaValores(S.data.lancamentos.filter((l) => naJanela(l) && l.categoria_id === cat.id && sentidoDe(l) === 'entrada'));
-  const pagoDeConta = S.data.lancamentos.some((l) => naJanela(l) && l.categoria_id !== cat.id && sentidoDe(l) === 'saida'
-    && total > 0 && Math.abs(l.valor - total) <= Math.max(1, total * 0.005));
-  const pago = total > 0 && (pagoNoCartao >= total - 1 || pagoDeConta);
+  // Pagamento: qualquer pagamento de fatura depois do fechamento e até o próximo fechamento
+  // (o banco fecha em dia útil e às vezes se paga em duas vezes ou com atraso, então não exige o valor exato).
+  const pm = proximo(fm.ano, fm.mes);
+  const pf2 = diaNoMes(pm.ano, pm.mes, F);
+  const janIni = fim, janFim = isoDe(pf2);
+  const naJanela = (l) => l.data > janIni && l.data <= janFim;
+  // pagamento saindo da conta: só de conta do mesmo lado (conta empresa paga cartão empresa)
+  const empresa = (c) => c?.subtipo === 'empresa';
+  const mesmoLado = (l) => empresa(S.data.categorias.find((c) => c.id === l.categoria_id)) === empresa(cat);
+  const pagtosCartao = S.data.lancamentos.filter((l) => naJanela(l) && l.categoria_id === cat.id && sentidoDe(l) === 'entrada' && ehPagamentoFatura(l));
+  const pagtosConta = S.data.lancamentos.filter((l) => naJanela(l) && l.categoria_id !== cat.id && sentidoDe(l) === 'saida' && l.destino === 'transferencia'
+    && ((ehPagamentoFatura(l) && mesmoLado(l)) || (total > 0 && Math.abs(l.valor - total) <= Math.max(1, total * 0.005))));
+  const valorPago = round2(somaValores(pagtosCartao.length ? pagtosCartao : pagtosConta));
+  const manual = (cat.faturas_pagas || []).includes(`${ano}-${pad2(mes)}`);
+  const pago = total > 0 && (manual || valorPago > 0);
   const hoje = isoHoje();
   const status = hoje <= fim ? 'aberta' : total <= 0 ? 'vazia' : pago ? 'paga' : hoje <= vencIso ? 'fechada' : 'vencida';
-  return { ini, fim, venc: vencIso, compras, total, pago, status, ano, mes };
+  return { ini, fim, venc: vencIso, compras, total, pago, valorPago, manual, status, ano, mes };
 }
 
 /** A fatura em que caem as compras de hoje (a "aberta"), procurando nos próximos meses. */
@@ -4323,8 +4337,22 @@ function abrirFatura(cat, ano, mes) {
       <div><dt>Pendentes</dt><dd style="color:var(--amarelo)">${fmtBRL(f.total - efetivadas)}</dd></div>
       <div class="destaque"><dt>Fatura</dt><dd>${fmtBRL(f.total)}</dd></div>
       <div><dt>Compras de</dt><dd>${fmtDia(f.ini)} a ${fmtDia(f.fim)} · vence ${fmtDia(f.venc)}</dd></div>
-      <div><dt>Situação</dt><dd>${STATUS_FATURA[f.status].nome}</dd></div>
-    </dl>`, (dlg, graficos) => {
+      <div><dt>Situação</dt><dd>${STATUS_FATURA[f.status].nome}${f.status === 'paga' ? (f.manual ? ' (marcada por você)' : f.valorPago ? ` · ${fmtBRL(f.valorPago)} pagos` : '') : ''}</dd></div>
+    </dl>
+    ${f.status !== 'aberta' && f.status !== 'vazia' && (!f.pago || f.manual) ? `<div class="acoes" style="margin-top:12px">
+      <button type="button" class="btn ${f.manual ? '' : 'primario'}" data-a="marcar-paga">${mi(f.manual ? 'undo' : 'check')}<span>${f.manual ? 'Desmarcar como paga' : 'Marcar como paga'}</span></button>
+      ${f.manual ? '' : '<small class="sub">Use se o pagamento não está nos extratos importados.</small>'}</div>` : ''}`, (dlg, graficos, fechar) => {
+    dlg.querySelector('[data-a="marcar-paga"]')?.addEventListener('click', async (e) => {
+      const chave = `${ano}-${pad2(mes)}`;
+      const lista = (cat.faturas_pagas || []).filter((x) => x !== chave);
+      if (!f.manual) lista.push(chave);
+      e.currentTarget.disabled = true;
+      try {
+        Object.assign(cat, await S.store.saveCategoria({ ...cat, faturas_pagas: lista.sort() }));
+        toast(f.manual ? 'Fatura desmarcada.' : `Fatura de ${MESES[mes - 1].toLowerCase()} marcada como paga.`);
+        fechar(); render();
+      } catch (ex) { e.currentTarget.disabled = false; toast(ex.message, 'erro'); }
+    });
     if (!window.Chart) return;
     const dados = limite ? [emAberto, Math.max(0, limite - emAberto)] : [f.total];
     graficos.push(new Chart(dlg.querySelector('#g-fat-lim'), {
@@ -4698,99 +4726,143 @@ function bindSemClasses(main) {
   }));
 }
 
+/* Classificar: fila de grupos (mesma loja/pessoa) com sugestão, atalhos das categorias mais usadas,
+   busca por digitação e teclado. "Todos os meses" junta a mesma loja do ano todo num grupo só. */
+const CLASS_PERIODO_KEY = 'financas-class-periodo';
+const fmtN = (n) => Number(n || 0).toLocaleString('pt-BR');
+function classPeriodo() {
+  if (!S.classPeriodo) { try { S.classPeriodo = localStorage.getItem(CLASS_PERIODO_KEY) || 'tudo'; } catch { S.classPeriodo = 'tudo'; } }
+  return S.classPeriodo === 'mes' ? 'mes' : 'tudo';
+}
+/** As categorias mais usadas do tipo (as que a pessoa mais escolhe), para os atalhos 1 a 8. */
+function classesMaisUsadas(tipo, n = 8) {
+  const cont = new Map();
+  for (const l of S.data.lancamentos) if (l.classe_id && tipoClasseDe(l.destino) === tipo) cont.set(l.classe_id, (cont.get(l.classe_id) || 0) + 1);
+  const ativas = (c) => c && c.ativo !== false && tipoDaClasse(c) === tipo;
+  return [...cont.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => classePorId(id)).filter(ativas).slice(0, n);
+}
+
 function renderClassificar(main, ano, mes) {
   const prefixo = `${ano}-${pad2(mes)}`;
-  // Duas filas: gastos sem categoria e receitas sem categoria
   const tipo = S.classTipo === 'receita' ? 'receita' : 'despesa';
+  const periodo = classPeriodo();
+  const tudo = periodo === 'tudo';
   const pendentesDe = tipo === 'receita' ? receitasSemClasse : semClasse;
   const nomeItem = (n) => (tipo === 'receita' ? (n === 1 ? 'receita' : 'receitas') : (n === 1 ? 'gasto' : 'gastos'));
-  const despesasMes = S.data.lancamentos.filter((l) => String(l.data).startsWith(prefixo) && l.destino === (tipo === 'receita' ? 'receita' : 'despesa'));
-  const pend = pendentesDe(despesasMes);
-  const feitos = despesasMes.length - pend.length;
-  const pct = despesasMes.length ? Math.round((feitos / despesasMes.length) * 100) : 0;
-  const pendOutroTipo = (tipo === 'receita' ? semClasse : receitasSemClasse)(S.data.lancamentos.filter((l) => String(l.data).startsWith(prefixo))).length;
+  const doPeriodo = (l) => tudo || String(l.data).startsWith(prefixo);
+  const lancPeriodo = S.data.lancamentos.filter((l) => doPeriodo(l) && l.destino === (tipo === 'receita' ? 'receita' : 'despesa'));
+  const pulados = S.classPulados || (S.classPulados = new Set());
+  const pendTodos = pendentesDe(lancPeriodo);
+  const feitos = lancPeriodo.length - pendTodos.length;
+  const pct = lancPeriodo.length ? Math.floor((feitos / lancPeriodo.length) * 100) : 0;
+  const pendOutroTipo = (tipo === 'receita' ? semClasse : receitasSemClasse)(S.data.lancamentos.filter(doPeriodo)).length;
   const outros = new Map();
-  for (const l of pendentesDe(S.data.lancamentos)) {
+  if (!tudo) for (const l of pendentesDe(S.data.lancamentos)) {
     const k = l.data.slice(0, 7);
     if (k !== prefixo) outros.set(k, (outros.get(k) || 0) + 1);
   }
-  // Agrupa compras parecidas (mesma descrição sem números): um clique classifica o grupo todo
   // Agrupa pelas palavras que identificam a loja/pessoa ("mercadolivre", "joao silva"), ignorando "PIX ENVIADO", datas e códigos
   const mapa = new Map();
-  for (const l of pend) {
+  for (const l of pendTodos) {
     const b = regraPadrao(l.descricao) || normDesc(l.descricao) || 'sem descricao';
     if (!mapa.has(b)) mapa.set(b, []);
     mapa.get(b).push(l);
   }
-  const problemas = conferir(prefixo);
-  const grupos = [...mapa.entries()]
+  const problemas = conferir(tudo ? '' : prefixo);
+  const todosGrupos = [...mapa.entries()]
     .map(([base, ls]) => {
-      // sugestão do classificador (parecido com algo já classificado, palavra do banco...): um clique confirma
       const conta = S.data.categorias.find((c) => c.id === ls[0].categoria_id);
       const sug = sugerirClasse(ls[0].descricao, tipo, ls[0].escopo || escopoDaConta(conta));
       return { base, ls, total: ls.reduce((s, l) => s + l.valor, 0), sug: sug.classe_id && classePorId(sug.classe_id) ? sug : null };
     })
-    .sort((a, b) => b.total - a.total);
-  const comSugestao = grupos.filter((g) => g.sug);
+    // primeiro o que resolve mais de uma vez (mais lançamentos), depois o maior valor
+    .sort((a, b) => b.ls.length - a.ls.length || b.total - a.total);
+  const nPulados = todosGrupos.filter((g) => pulados.has(g.base)).length;
+  const fila = todosGrupos.filter((g) => !pulados.has(g.base));
+  const limite = S.classLimite || 20;
+  const grupos = fila.slice(0, limite);
+  const comSugestao = fila.filter((g) => g.sug);
   const POR_SUG = { regra: 'por uma regra', historico: 'igual a um lançamento anterior', nome: 'o nome está na descrição', parecido: 'parecido com um já classificado', palavra: 'pela descrição do banco' };
   const cl = arvoreClasses(tipo);
+  // a ordem dos atalhos fica fixa enquanto a tela está aberta (senão o número de cada categoria mudaria a cada clique)
+  const memo = S.classRapidas || (S.classRapidas = {});
+  const ids = (memo[tipo] || []).filter((id) => classePorId(id));
+  if (ids.length < 8) for (const c of classesMaisUsadas(tipo)) if (ids.length < 8 && !ids.includes(c.id)) ids.push(c.id);
+  memo[tipo] = ids;
+  const rapidas = ids.map(classePorId);
   const catPorId = new Map(S.data.categorias.map((c) => [c.id, c]));
+  const mesesDe = (ls) => {
+    const ks = [...new Set(ls.map((l) => l.data.slice(0, 7)))].sort();
+    const t = (k) => `${MESES_CURTO[Number(k.slice(5)) - 1].toLowerCase()}/${k.slice(2, 4)}`;
+    return ks.length === 1 ? t(ks[0]) : `${ks.length} meses (${t(ks[0])} a ${t(ks[ks.length - 1])})`;
+  };
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/classificar', `
+      <div class="seg" role="group" aria-label="Período">${[['tudo', 'Todos os meses'], ['mes', 'Só este mês']].map(([k, t]) => `<button data-periodo="${k}" class="${periodo === k ? 'ativo' : ''}" aria-pressed="${periodo === k}">${t}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Gastos ou receitas">${Object.entries(TIPOS_CLASSE).map(([k, t]) => `<button data-tipo-classe="${k}" class="${tipo === k ? 'ativo' : ''}" aria-pressed="${tipo === k}">${t}</button>`).join('')}</div>
-      <button class="btn" data-a="aplicar-regras" title="Usa as regras salvas nos lançamentos ainda sem categoria">Aplicar regras</button>
-      <a class="btn" href="#/graficos/${ano}/${mes}">${ICON.grafico}<span>Ver gráficos</span></a>`)}
+      <button class="btn" data-a="aplicar-regras" title="Usa as regras salvas nos lançamentos ainda sem categoria">Aplicar regras</button>`)}
     ${comSugestao.length > 1 ? `<section class="card sug-todas"><div>${mi('auto_awesome')}<span><b>${comSugestao.length} grupos já têm sugestão</b>
-      <small>${comSugestao.reduce((n, g) => n + g.ls.length, 0)} ${nomeItem(2)}. Confira abaixo e confirme um por um, ou todos de uma vez.</small></span></div>
+      <small>${fmtN(comSugestao.reduce((n, g) => n + g.ls.length, 0))} ${nomeItem(2)}${tudo ? ' de todos os meses' : ''}. Confira abaixo e confirme um por um, ou todos de uma vez.</small></span></div>
       <button type="button" class="btn primario" data-a="confirmar-todas">Confirmar todas</button></section>` : ''}
 
     ${!cl.length ? cardSemClasses(tipo) : ''}
 
     ${blocoConferencia(problemas)}
-    ${pendOutroTipo ? `<p class="hint">Também há ${pendOutroTipo} ${tipo === 'receita' ? (pendOutroTipo === 1 ? 'gasto' : 'gastos') : (pendOutroTipo === 1 ? 'receita' : 'receitas')} sem categoria neste mês. <a href="#" data-tipo-classe="${tipo === 'receita' ? 'despesa' : 'receita'}">Ver →</a></p>` : ''}
+    ${pendOutroTipo ? `<p class="hint">Também há ${fmtN(pendOutroTipo)} ${tipo === 'receita' ? (pendOutroTipo === 1 ? 'gasto' : 'gastos') : (pendOutroTipo === 1 ? 'receita' : 'receitas')} sem categoria ${tudo ? '' : 'neste mês'}. <a href="#" data-tipo-classe="${tipo === 'receita' ? 'despesa' : 'receita'}">Ver →</a></p>` : ''}
 
     <section class="card progresso-card">
       <div class="progresso-topo">
-        <div><strong>${feitos} de ${despesasMes.length}</strong> ${nomeItem(despesasMes.length)} de ${MESES[mes - 1].toLowerCase()} ${tipo === 'receita' ? 'classificadas' : 'classificados'}</div>
+        <div><strong>${fmtN(feitos)} de ${fmtN(lancPeriodo.length)}</strong> ${nomeItem(lancPeriodo.length)} ${tudo ? 'de todos os meses' : `de ${MESES[mes - 1].toLowerCase()}`} ${tipo === 'receita' ? 'classificadas' : 'classificados'}
+          ${pendTodos.length ? `<span class="sub"> · faltam ${fmtN(pendTodos.length)} em ${fmtN(todosGrupos.length)} ${todosGrupos.length === 1 ? 'grupo' : 'grupos'}</span>` : ''}</div>
         <span class="pct">${pct}%</span>
       </div>
       <div class="progresso grande"><span style="width:${pct}%"></span></div>
       ${outros.size ? `<p class="hint">Outros meses com ${nomeItem(2)} sem categoria:
         ${[...outros.entries()].sort().map(([k, n]) => { const [a, m] = k.split('-').map(Number); return `<a href="#/classificar/${a}/${m}">${MESES_CURTO[m - 1]}/${String(a).slice(2)} (${n})</a>`; }).join(' · ')}</p>` : ''}
+      ${pendTodos.length ? `<p class="hint class-teclas">${mi('keyboard')} Rápido: clique num grupo e use <kbd>Enter</kbd> para confirmar a sugestão, <kbd>1</kbd>–<kbd>${Math.max(1, rapidas.length)}</kbd> para as categorias mais usadas,
+        <kbd>/</kbd> para buscar categoria e <kbd>P</kbd> para pular.</p>` : ''}
     </section>
 
-    ${!despesasMes.length ? `
+    ${!lancPeriodo.length ? `
       <section class="card vazio">
-        <h2>${tipo === 'receita' ? 'Nenhuma receita lançada' : 'Nenhum gasto lançado'} em ${MESES[mes - 1].toLowerCase()}</h2>
+        <h2>${tipo === 'receita' ? 'Nenhuma receita lançada' : 'Nenhum gasto lançado'}${tudo ? '' : ` em ${MESES[mes - 1].toLowerCase()}`}</h2>
         <p>Importe os extratos das contas e cartões na tela Transações e volte aqui para classificar.</p>
         <div class="acoes"><a class="btn primario" href="#/lancamentos/${ano}/${mes}">Ir para Transações</a></div>
       </section>`
-    : !pend.length ? `
+    : !pendTodos.length ? `
       <section class="card vazio pronto">
         <h2>Tudo classificado ✓</h2>
-        <p>${tipo === 'receita' ? 'Todas as receitas' : 'Todos os gastos'} de ${MESES[mes - 1].toLowerCase()} têm categoria.</p>
+        <p>${tipo === 'receita' ? 'Todas as receitas' : 'Todos os gastos'} ${tudo ? 'de todos os meses' : `de ${MESES[mes - 1].toLowerCase()}`} têm categoria.</p>
         <div class="acoes"><a class="btn primario" href="#/graficos/${ano}/${mes}">Ver quanto foi para cada categoria</a></div>
       </section>`
     : `<div class="grupos">${grupos.map((g, gi) => `
-      <section class="card grupo" data-g="${gi}">
+      <section class="card grupo" data-g="${gi}" tabindex="0" aria-label="${esc(g.ls[0].descricao)}">
         <div class="grupo-cab">
           <div class="grupo-txt">
             <b>${esc(g.ls[0].descricao)}</b>
-            <span class="sub">${g.ls.length > 1 ? `${g.ls.length} lançamentos · ` : ''}<strong>${fmtBRL(g.total)}</strong> ·
-              ${[...new Set(g.ls.map((l) => fmtDia(l.data)))].slice(0, 4).join(', ')}${g.ls.length > 4 ? '…' : ''} ·
+            <span class="sub">${g.ls.length > 1 ? `<span class="tag">${g.ls.length} lançamentos</span> ` : ''}<strong>${fmtBRL(g.total)}</strong> ·
+              ${tudo ? mesesDe(g.ls) : `${[...new Set(g.ls.map((l) => fmtDia(l.data)))].slice(0, 4).join(', ')}${g.ls.length > 4 ? '…' : ''}`} ·
               ${[...new Set(g.ls.map((l) => l.conta || catPorId.get(l.categoria_id)?.nome).filter(Boolean))].map(esc).join(', ')}</span>
           </div>
-          <div class="seg" role="radiogroup" aria-label="Pessoal ou empresa">
-            ${[['', 'Pela categoria'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) =>
-              `<label><input type="radio" name="lado-${gi}" value="${v}" ${v === '' ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+          <div class="grupo-cab-dir">
+            <div class="seg" role="radiogroup" aria-label="Pessoal ou empresa">
+              ${[['', 'Pela categoria'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) =>
+                `<label><input type="radio" name="lado-${gi}" value="${v}" ${v === '' ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+            </div>
+            <button type="button" class="btn pequeno" data-pular title="Deixa para depois (tecla P)">${mi('skip_next')}<span>Pular</span></button>
           </div>
         </div>
         ${g.sug ? `<div class="grupo-sugestao">
           ${iconeCat(classePorId(g.sug.classe_id), 'mini')}
           <span>Sugestão: <b>${esc(nomeClasse(classePorId(g.sug.classe_id)))}</b><small>${POR_SUG[g.sug.por] || ''}</small></span>
-          <button type="button" class="btn primario" data-confirmar="${g.sug.classe_id}">${mi('check')}<span>Confirmar</span></button>
+          <button type="button" class="btn primario" data-classe="${g.sug.classe_id}" title="Confirmar (Enter)">${mi('check')}<span>Confirmar</span></button>
         </div>` : ''}
+        ${rapidas.length ? `<div class="chips chips-rapidas"><span class="chips-sub-tit">Mais usadas</span>
+          ${rapidas.map((c, i) => `<button type="button" class="chip" data-classe="${c.id}" data-tecla="${i + 1}" style="--cor:${c.cor}" title="${esc(nomeClasse(c))} (tecla ${i + 1})"><kbd>${i + 1}</kbd>${esc(nomeClasse(c))}</button>`).join('')}</div>` : ''}
+        <div class="class-busca">${ICON.busca}<input type="search" data-busca-cat placeholder="Digite para achar a categoria (ex.: merc, uber, luz)…" aria-label="Buscar categoria" autocomplete="off"></div>
+        <div class="chips chips-achadas" data-achadas hidden></div>
+        <details class="class-todas" ${g.sug || rapidas.length ? '' : 'open'}><summary>Todas as categorias</summary>
         ${(() => {
           // Só as categorias principais; as subcategorias abrem ao clicar (a da sugestão já vem aberta)
           const raizes = cl.filter((c) => !c.nivel);
@@ -4799,27 +4871,37 @@ function renderClassificar(main, ano, mes) {
           const lado = (c) => (c.escopo_padrao ? `<small>${LADO[c.escopo_padrao]}</small>` : '');
           return `<div class="chips">${raizes.map((r) => {
             const tem = subsDe(r).length > 0;
-            return `<button type="button" class="chip ${sugRaiz === r.id ? 'sugerido' : ''}" ${tem ? `data-abre="${r.id}" aria-expanded="${sugRaiz === r.id}"` : `data-classe="${r.id}"`}
+            return `<button type="button" class="chip ${sugRaiz === r.id ? 'sugerido' : ''}" ${tem ? `data-abre="${r.id}" aria-expanded="false"` : `data-classe="${r.id}"`}
               style="--cor:${r.cor}"><i></i>${esc(r.nome)}${lado(r)}${tem ? mi('expand_more') : ''}</button>`;
           }).join('')}</div>
-          ${raizes.filter((r) => subsDe(r).length).map((r) => `<div class="chips chips-sub" data-de="${r.id}" ${sugRaiz === r.id ? '' : 'hidden'}>
+          ${raizes.filter((r) => subsDe(r).length).map((r) => `<div class="chips chips-sub" data-de="${r.id}" hidden>
             <span class="chips-sub-tit">${esc(r.nome)} ›</span>
             ${subsDe(r).map((c) => `<button type="button" class="chip sub ${g.sug?.classe_id === c.id ? 'sugerido' : ''}" data-classe="${c.id}" style="--cor:${c.cor}" title="${esc(nomeClasse(c))}"><i></i>${esc(c.nome)}</button>`).join('')}
             <button type="button" class="chip sub so-cat" data-classe="${r.id}" style="--cor:${r.cor}"><i></i>Só ${esc(r.nome)}</button>
           </div>`).join('')}`;
         })()}
+        </details>
         <div class="grupo-pe">
           <label class="check-linha"><input type="checkbox" data-lembrar checked> Lembrar: sempre que a descrição tiver
             <input class="regra-texto" data-texto value="${esc(g.base)}" aria-label="Texto da regra"></label>
           ${g.ls.length > 1 ? `<details><summary>Escolher quais (${g.ls.length})</summary>
             <div class="grupo-itens">${g.ls.map((l) => `<label class="check-linha"><input type="checkbox" data-id="${l.id}" checked>
-              ${fmtDia(l.data)} · ${esc(l.descricao)} · <b>${fmtBRL(l.valor)}</b></label>`).join('')}</div></details>` : ''}
+              ${fmtDia(l.data)}${tudo ? `/${l.data.slice(2, 4)}` : ''} · ${esc(l.descricao)} · <b>${fmtBRL(l.valor)}</b></label>`).join('')}</div></details>` : ''}
         </div>
-      </section>`).join('')}</div>`}`;
+      </section>`).join('')}</div>
+      ${fila.length > grupos.length ? `<div class="acoes centro"><button type="button" class="btn" data-a="mais-grupos">Mostrar mais ${Math.min(20, fila.length - grupos.length)} grupos (faltam ${fmtN(fila.length - grupos.length)})</button></div>` : ''}
+      ${nPulados ? `<p class="hint centro">${nPulados} ${nPulados === 1 ? 'grupo pulado' : 'grupos pulados'}. <a href="#" data-a="despular">Mostrar de novo</a></p>` : ''}`}`;
 
   bindSemClasses(main);
   bindConferencia(main, problemas);
-  main.querySelectorAll('[data-tipo-classe]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); S.classTipo = b.dataset.tipoClasse; render(); }));
+  main.querySelectorAll('[data-tipo-classe]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); S.classTipo = b.dataset.tipoClasse; S.classLimite = 20; render(); }));
+  main.querySelectorAll('[data-periodo]').forEach((b) => b.addEventListener('click', () => {
+    S.classPeriodo = b.dataset.periodo; S.classLimite = 20;
+    try { localStorage.setItem(CLASS_PERIODO_KEY, S.classPeriodo); } catch { /* sem armazenamento */ }
+    render();
+  }));
+  main.querySelector('[data-a="mais-grupos"]')?.addEventListener('click', () => { S.classLimite = limite + 20; render(); });
+  main.querySelector('[data-a="despular"]')?.addEventListener('click', (e) => { e.preventDefault(); pulados.clear(); render(); });
   main.querySelector('[data-a="aplicar-regras"]').addEventListener('click', async () => {
     // só regras de categorias do tipo certo (gasto para despesa, receita para receita)
     const regrasTipo = S.data.regras.filter((r) => classePorId(r.classe_id) && tipoDaClasse(classePorId(r.classe_id)) === tipo);
@@ -4843,32 +4925,77 @@ function renderClassificar(main, ano, mes) {
       render();
     } catch (ex) { b.disabled = false; b.classList.remove('ocupado'); toast(ex.message, 'erro'); }
   });
+
+  // Depois de classificar ou pular, a tela volta no mesmo lugar e o próximo grupo já fica selecionado
+  const voltarPara = (gi) => {
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+    const prox = app.querySelector(`.grupo[data-g="${gi}"]`) || app.querySelector('.grupo:last-of-type');
+    prox?.focus({ preventScroll: true });
+  };
+  const folhas = cl.map((c) => ({ c, nome: normDesc(nomeClasse(c)) }));
+
   main.querySelectorAll('.grupo').forEach((card) => {
-    const g = grupos[Number(card.dataset.g)];
-    card.querySelector('[data-confirmar]')?.addEventListener('click', (e) => card.querySelector(`[data-classe="${e.currentTarget.dataset.confirmar}"]`)?.click());
-    card.querySelectorAll('[data-abre]').forEach((b) => b.addEventListener('click', () => {
-      const abrir = b.getAttribute('aria-expanded') !== 'true';
-      card.querySelectorAll('[data-abre]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
-      card.querySelectorAll('.chips-sub').forEach((x) => { x.hidden = true; });
-      if (abrir) { b.setAttribute('aria-expanded', 'true'); card.querySelector(`.chips-sub[data-de="${b.dataset.abre}"]`).hidden = false; }
-    }));
-    card.querySelectorAll('[data-classe]').forEach((b) => b.addEventListener('click', async () => {
+    const gi = Number(card.dataset.g);
+    const g = grupos[gi];
+    const aplicar = async (classeId) => {
       const marcados = card.querySelectorAll('[data-id]').length
         ? [...card.querySelectorAll('[data-id]:checked')].map((x) => x.dataset.id)
         : g.ls.map((l) => l.id);
       if (!marcados.length) { toast('Marque pelo menos um lançamento.', 'erro'); return; }
-      const lado = card.querySelector(`input[name="lado-${card.dataset.g}"]:checked`).value || null;
+      const lado = card.querySelector(`input[name="lado-${gi}"]:checked`).value || null;
       const lembrar = card.querySelector('[data-lembrar]').checked;
       const texto = normDesc(card.querySelector('[data-texto]').value).trim();
       card.classList.add('saindo');
       try {
-        await classificar(marcados, b.dataset.classe, lado, lembrar ? texto : null);
+        await classificar(marcados, classeId, lado, lembrar ? texto : null);
         const extra = await aplicarAprendizado();
-        const c = classePorId(b.dataset.classe);
+        const c = classePorId(classeId);
         toast(`${marcados.length} → ${nomeClasse(c)}${lado ? ` · ${LADO[lado]}` : c?.escopo_padrao ? ` · ${LADO[c.escopo_padrao]}` : ''}${lembrar ? ' · regra salva' : ''}${textoAprendeu(extra)}`);
-        render();
+        voltarPara(gi);
       } catch (e) { card.classList.remove('saindo'); toast(e.message, 'erro'); }
-    }));
+    };
+    // um clique em qualquer categoria (sugestão, mais usadas, busca, lista) classifica o grupo
+    card.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-classe]');
+      if (b && card.contains(b)) { aplicar(b.dataset.classe); return; }
+      const abre = e.target.closest('[data-abre]');
+      if (abre) {
+        const abrir = abre.getAttribute('aria-expanded') !== 'true';
+        card.querySelectorAll('[data-abre]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+        card.querySelectorAll('.chips-sub').forEach((x) => { x.hidden = true; });
+        if (abrir) { abre.setAttribute('aria-expanded', 'true'); card.querySelector(`.chips-sub[data-de="${abre.dataset.abre}"]`).hidden = false; }
+      }
+    });
+    card.querySelector('[data-pular]').addEventListener('click', () => { pulados.add(g.base); voltarPara(gi); });
+    // busca: mostra as categorias que têm o texto (também nas subcategorias); Enter escolhe a primeira
+    const busca = card.querySelector('[data-busca-cat]');
+    const achadas = card.querySelector('[data-achadas]');
+    busca.addEventListener('input', () => {
+      const q = normDesc(busca.value).trim();
+      const lista = q ? folhas.filter((x) => x.nome.split(/[\s›]+/).some((p) => p.startsWith(q)) || x.nome.includes(q)).slice(0, 10) : [];
+      achadas.hidden = !q;
+      achadas.innerHTML = lista.length
+        ? lista.map((x, i) => `<button type="button" class="chip ${i === 0 ? 'sugerido' : ''}" data-classe="${x.c.id}" style="--cor:${x.c.cor}"><i></i>${esc(nomeClasse(x.c))}</button>`).join('')
+        : '<span class="sub">Nenhuma categoria com esse nome.</span>';
+    });
+    busca.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); achadas.querySelector('[data-classe]')?.click(); }
+      if (e.key === 'Escape') { busca.value = ''; busca.dispatchEvent(new Event('input')); card.focus(); }
+    });
+    // teclado com o grupo selecionado (fora dos campos de texto)
+    card.addEventListener('keydown', (e) => {
+      if (e.target.matches('input[type="search"], input.regra-texto') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Enter' && e.target === card) { e.preventDefault(); card.querySelector('.grupo-sugestao [data-classe]')?.click(); }
+      else if (/^[1-9]$/.test(e.key)) { const b = card.querySelector(`[data-tecla="${e.key}"]`); if (b) { e.preventDefault(); b.click(); } }
+      else if (e.key === '/') { e.preventDefault(); busca.focus(); }
+      else if (e.key.toLowerCase() === 'p') { e.preventDefault(); card.querySelector('[data-pular]').click(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const outro = main.querySelector(`.grupo[data-g="${gi + (e.key === 'ArrowDown' ? 1 : -1)}"]`);
+        if (outro) { e.preventDefault(); outro.focus(); outro.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      }
+    });
   });
 }
 

@@ -10,7 +10,7 @@
 //     meses:       [{perfil_id, ano, mes, receita, investimento, rendimento, saldo_inicial, despesas, formulas, observacao}],
 //     lancamentos: [{id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave}],
 //     prefs:       { [perfil_id]: {pct_investir, meses_reserva, pct_max_gasto} } }
-import { uid } from './util.js?v=20261212175606';
+import { uid } from './util.js?v=20261212185448';
 
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
@@ -232,7 +232,7 @@ async function supabaseStore(cfg) {
   sb.auth.onAuthStateChange((_ev, session) => { if (session) lembrarSessao(session); });
 
   const PERFIL_COLS = 'id, nome, tipo, cor, ordem';
-  const CAT_COLS = 'id, perfil_id, nome, tipo, ordem, ativo, banco, estilo, titular, subtipo, saldo_inicial, saldo_desde, limite, dia_fechamento, dia_vencimento';
+  const CAT_COLS = 'id, perfil_id, nome, tipo, ordem, ativo, banco, estilo, titular, subtipo, saldo_inicial, saldo_desde, limite, dia_fechamento, dia_vencimento, faturas_pagas';
   const CLASSE_COLS_BASE = 'id, perfil_id, nome, cor, ordem, ativo, escopo_padrao, tipo, pai_id';
   // A coluna "icone" pode ainda não existir no banco (atualização em andamento): sem ela, o site segue
   // funcionando e o ícone vem do nome da categoria.
@@ -268,6 +268,7 @@ async function supabaseStore(cfg) {
     banco: c.banco || null, estilo: c.estilo || null, titular: c.titular || null,
     subtipo: c.subtipo || null, saldo_inicial: c.saldo_inicial ?? null, saldo_desde: c.saldo_desde || null,
     limite: c.limite ?? null, dia_fechamento: c.dia_fechamento || null, dia_vencimento: c.dia_vencimento || null,
+    faturas_pagas: Array.isArray(c.faturas_pagas) ? c.faturas_pagas : [],
   }, c);
   const limpaClasse = (c) => comId({
     perfil_id: c.perfil_id, nome: c.nome, cor: c.cor || '#64748b', ordem: c.ordem ?? 0,

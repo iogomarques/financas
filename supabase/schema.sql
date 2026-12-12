@@ -407,3 +407,7 @@ alter table public.fin_meses add column if not exists investir_sobra boolean not
 alter table public.fin_classes add column if not exists icone text;
 alter table public.fin_classes drop constraint if exists fin_classes_icone_check;
 alter table public.fin_classes add constraint fin_classes_icone_check check (icone is null or icone ~ '^[a-z0-9_]{1,40}$');
+
+-- (2026-12-12) Faturas do cartão marcadas como pagas à mão (lista de 'AAAA-MM' do mês de vencimento),
+-- para quando o pagamento não aparece nos extratos importados.
+alter table public.fin_categorias add column if not exists faturas_pagas text[] not null default '{}';
