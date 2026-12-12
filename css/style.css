@@ -2368,7 +2368,7 @@ dialog.lote { width: min(980px, calc(100vw - 24px)); }
 .lote-arquivos:empty { display: none; }
 .lote-arquivos li { display: flex; align-items: center; gap: .45rem; min-width: 0; padding: .3rem .3rem .3rem .6rem; border-radius: 10px; background: var(--surface-2); font-size: .85rem; }
 .lote-arquivos li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lote-arquivos li > .mi { color: var(--cor-vermelho); font-size: 20px; }
+.lote-arquivos li > .mi { flex: none; color: var(--cor-vermelho); font-size: 20px; }
 .lote-arquivos .btn-icone { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
 .lote-arquivos .btn-icone:hover { background: var(--surface); color: var(--text); }
 .lote-progresso { font-size: .85rem; }
@@ -2423,3 +2423,11 @@ dialog.lote { width: min(980px, calc(100vw - 24px)); }
 .tag .mi { font-size: 15px; vertical-align: -3px; }
 .lote-tab th:nth-child(-n+2), .lote-tab td:nth-child(-n+2) { text-align: start; }
 dialog.lote .hint { margin: 0; }
+.lote-botoes { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .3rem; }
+.lote-achados { margin: 0; }
+.lote-achados:empty { display: none; }
+.lote-achados .mi { font-size: 18px; vertical-align: -4px; color: var(--pos); }
+.lote-lista-sel summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .85rem; margin-bottom: .5rem; }
+.lote-arquivos li > span small { display: block; color: var(--muted); font-size: .72rem; overflow: hidden; text-overflow: ellipsis; }
+.lote-arquivos li > span { text-align: start; }
+.lote-lista-sel .lote-arquivos { max-height: 280px; overflow: auto; overscroll-behavior: contain; }

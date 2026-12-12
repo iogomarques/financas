@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261212163744';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212163744';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212163744';
+import { palavrasChave } from './classes.js?v=20261212165956';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212165956';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212165956';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -28,16 +28,22 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       <form>
         <header><h2>Importar extratos</h2></header>
         <div class="corpo">
-          <p class="sub">Pode escolher <b>vários arquivos de uma vez</b>: o ano inteiro, da conta pessoal e da empresa juntos.
-            Vale PDF (extrato, extrato consolidado ou fatura do cartão), OFX ou CSV. O site descobre de qual conta é cada arquivo,
-            pula o que já foi importado e já classifica o que tiver certeza. Os arquivos são lidos aqui no navegador e não saem do computador.</p>
-          <label class="lote-soltar" tabindex="0">
-            ${mi('upload_file')}
-            <b>Arraste os arquivos para cá</b>
-            <span>ou clique para escolher</span>
+          <p class="sub">Mande <b>a pasta inteira</b>, com as subpastas: extratos e faturas, pessoal e empresa, tudo misturado.
+            O site separa sozinho extrato de conta e fatura de cartão, acha a conta de cada um e pula o que já foi importado.
+            Só PDF, OFX e CSV entram; o resto da pasta é ignorado. Nada sai do computador.</p>
+          <div class="lote-soltar" tabindex="0" role="button" aria-label="Escolher arquivos">
+            ${mi('drive_folder_upload')}
+            <b>Arraste a pasta ou os arquivos para cá</b>
+            <span>ou</span>
+            <div class="lote-botoes">
+              <button type="button" class="btn primario" data-a="pasta">${mi('folder_open')}<span>Escolher pasta</span></button>
+              <button type="button" class="btn" data-a="arquivos">${mi('upload_file')}<span>Escolher arquivos</span></button>
+            </div>
             <input type="file" name="arquivos" accept="${FORMATOS}" multiple hidden>
-          </label>
-          <ul class="lote-arquivos" aria-live="polite"></ul>
+            <input type="file" name="pasta" webkitdirectory multiple hidden>
+          </div>
+          <p class="lote-achados sub" aria-live="polite"></p>
+          <details class="lote-lista-sel" hidden><summary>Ver os arquivos</summary><ul class="lote-arquivos"></ul></details>
           <p class="erro-msg" hidden></p>
         </div>
         <footer><span class="sub lote-progresso" aria-live="polite"></span><div class="direita">
@@ -47,29 +53,63 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       </form>`;
     const form = dlg.querySelector('form');
     const input = form.arquivos;
+    const inputPasta = form.pasta;
     const zona = form.querySelector('.lote-soltar');
     const lista = form.querySelector('.lote-arquivos');
+    const caixaLista = form.querySelector('.lote-lista-sel');
+    const achados = form.querySelector('.lote-achados');
     const ok = form.querySelector('[type="submit"]');
+    let ignorados = 0;
+    const caminho = (f) => f.caminho || f.webkitRelativePath || f.name;
     const desenhar = () => {
-      lista.innerHTML = arquivos.map((f, i) => `<li>${mi(/\.pdf$/i.test(f.name) ? 'picture_as_pdf' : 'description')}<span>${esc(f.name)}</span>
-        <button type="button" class="btn-icone" data-tirar="${i}" aria-label="Tirar ${esc(f.name)}">${mi('close')}</button></li>`).join('');
+      lista.innerHTML = arquivos.map((f, i) => {
+        const pasta = caminho(f).split('/').slice(-2, -1)[0] || ''; // só a subpasta (ex.: "FATURAS CRÉDITO PF")
+        return `<li>${mi(/\.pdf$/i.test(f.name) ? 'picture_as_pdf' : 'description')}<span title="${esc(caminho(f))}">${esc(f.name)}${pasta ? `<small>${esc(pasta)}</small>` : ''}</span>
+        <button type="button" class="btn-icone" data-tirar="${i}" aria-label="Tirar ${esc(f.name)}">${mi('close')}</button></li>`;
+      }).join('');
       lista.querySelectorAll('[data-tirar]').forEach((b) => b.addEventListener('click', () => { arquivos.splice(Number(b.dataset.tirar), 1); desenhar(); }));
+      const pastas = new Set(arquivos.map((f) => caminho(f).split('/').slice(0, -1).join('/')).filter(Boolean));
+      achados.innerHTML = arquivos.length
+        ? `${mi('check_circle')} <b>${arquivos.length} ${arquivos.length === 1 ? 'arquivo' : 'arquivos'}</b>${pastas.size ? ` em ${pastas.size} ${pastas.size === 1 ? 'pasta' : 'pastas'}` : ''}${ignorados ? ` · ${ignorados} ${ignorados === 1 ? 'outro arquivo ignorado' : 'outros arquivos ignorados'} (não é extrato)` : ''}. Pode juntar mais, ou ler.`
+        : (ignorados ? `Nenhum extrato encontrado (${ignorados} ${ignorados === 1 ? 'arquivo ignorado' : 'arquivos ignorados'}).` : '');
+      caixaLista.hidden = !arquivos.length;
+      caixaLista.open = arquivos.length > 0 && arquivos.length <= 8;
       ok.disabled = !arquivos.length;
       ok.textContent = arquivos.length > 1 ? `Ler ${arquivos.length} arquivos` : 'Ler arquivo';
     };
     const juntar = (files) => {
       for (const f of files) {
-        if (!/\.(pdf|ofx|csv|txt)$/i.test(f.name)) continue;
-        if (!arquivos.some((x) => x.name === f.name && x.size === f.size)) arquivos.push(f);
+        if (!/\.(pdf|ofx|csv|txt)$/i.test(f.name)) { if (!/^\.|desktop\.ini$|thumbs\.db$/i.test(f.name)) ignorados++; continue; }
+        if (!arquivos.some((x) => caminho(x) === caminho(f) && x.size === f.size)) arquivos.push(f);
       }
-      arquivos.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+      arquivos.sort((a, b) => caminho(a).localeCompare(caminho(b), 'pt-BR', { numeric: true }));
       desenhar();
     };
+    // Pasta arrastada: percorre as subpastas (o navegador só entrega os arquivos de cima em dataTransfer.files)
+    const lerEntrada = (ent) => new Promise((res) => {
+      if (ent.isFile) { ent.file((f) => { f.caminho = ent.fullPath.replace(/^\//, ''); res([f]); }, () => res([])); return; }
+      const leitor = ent.createReader(); const todos = [];
+      const lote = () => leitor.readEntries(async (es) => {
+        if (!es.length) { res((await Promise.all(todos.map(lerEntrada))).flat()); return; }
+        todos.push(...es); lote();
+      }, () => res([]));
+      lote();
+    });
     input.addEventListener('change', () => { juntar(input.files); input.value = ''; });
-    zona.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    inputPasta.addEventListener('change', () => { juntar(inputPasta.files); inputPasta.value = ''; });
+    form.querySelector('[data-a="pasta"]').addEventListener('click', (e) => { e.stopPropagation(); inputPasta.click(); });
+    form.querySelector('[data-a="arquivos"]').addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
+    zona.addEventListener('click', (e) => { if (e.target === zona || !e.target.closest('button')) inputPasta.click(); });
+    zona.addEventListener('keydown', (e) => { if (e.target === zona && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); inputPasta.click(); } });
     zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('sobre'); });
     zona.addEventListener('dragleave', () => zona.classList.remove('sobre'));
-    zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('sobre'); juntar(e.dataTransfer.files); });
+    zona.addEventListener('drop', async (e) => {
+      e.preventDefault(); zona.classList.remove('sobre');
+      const entradas = [...(e.dataTransfer.items || [])].map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+      if (!entradas.length) { juntar(e.dataTransfer.files); return; }
+      achados.textContent = 'Procurando extratos nas pastas…';
+      juntar((await Promise.all(entradas.map(lerEntrada))).flat());
+    });
     form.querySelectorAll('[data-a="cancelar"]').forEach((b) => b.addEventListener('click', fechar));
     desenhar();
     form.addEventListener('submit', async (e) => {
@@ -80,12 +120,13 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       for (let i = 0; i < arquivos.length; i++) {
         const f = arquivos[i];
         prog.textContent = `Lendo ${i + 1} de ${arquivos.length}: ${f.name}`;
+        ok.textContent = `Lendo ${Math.round((i / arquivos.length) * 100)}%`;
         try {
           const lido = await lerExtrato(f);
           lidos.push(lido.linhas.length ? { nome: f.name, lido } : { nome: f.name, erro: 'Nenhuma movimentação encontrada.' });
         } catch (ex) { lidos.push({ nome: f.name, erro: ex.message }); }
       }
-      ok.classList.remove('ocupado');
+      ok.classList.remove('ocupado'); ok.textContent = arquivos.length > 1 ? `Ler ${arquivos.length} arquivos` : 'Ler arquivo';
       const rep = arquivosRepetidos(lidos);
       lidos.forEach((x, i) => { x.repetidoDe = rep[i] >= 0 ? lidos[rep[i]].nome : null; });
       montarGrupos();
@@ -152,7 +193,13 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       <form>
         <header><h2>De qual conta é cada extrato?</h2></header>
         <div class="corpo">
-          <p class="sub">${lidos.length} ${lidos.length === 1 ? 'arquivo lido' : 'arquivos lidos'}. As contas que já receberam extratos antes são reconhecidas sozinhas pelo número.
+          <p class="sub">${(() => {
+            const bons = lidos.filter((x) => x.lido && !x.repetidoDe);
+            const fat = bons.filter((x) => x.lido.cartao).length;
+            const ext = bons.length - fat;
+            const partes = [ext && `${ext} ${ext === 1 ? 'extrato de conta' : 'extratos de conta'}`, fat && `${fat} ${fat === 1 ? 'fatura de cartão' : 'faturas de cartão'}`].filter(Boolean);
+            return `${lidos.length} ${lidos.length === 1 ? 'arquivo lido' : 'arquivos lidos'}: <b>${partes.join(' e ') || 'nenhum válido'}</b>, de ${grupos.length} ${grupos.length === 1 ? 'conta' : 'contas'}.`;
+          })()} As contas que já receberam extratos antes são reconhecidas sozinhas pelo número.
             Para uma conta nova, escolha a conta do site ou crie uma agora.</p>
           ${grupos.map((g, gi) => {
             const its = g.itens.map((i) => lidos[i]);

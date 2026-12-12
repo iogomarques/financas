@@ -24,7 +24,8 @@ organização 15% / 6× / 70%).
   categorias, pessoal/empresa e faixa de valor; agrupa por categoria, conta, mês, dia, descrição ou
   pessoal × empresa; mostra gráfico, resumo e lista, e exporta para Excel (CSV) ou imprime. No celular: barra com Início, Transações, Cartões, Gráficos e **Mais**.
 - Importa extratos e faturas em OFX, CSV e PDF direto no navegador (o arquivo não sai do aparelho).
-  **Vários arquivos de uma vez** (o ano inteiro, pessoa física e empresa): o site reconhece a conta pelo número,
+  **A pasta inteira de uma vez** (botão "Escolher pasta" ou arrastar a pasta, com subpastas; o resto da pasta é ignorado),
+  com extratos e faturas misturados: o site separa extrato de conta e fatura de cartão sozinho, o site reconhece a conta pelo número,
   pula arquivo repetido e o que já foi importado, confere os saldos, cria a conta nova com o saldo inicial,
   separa transferências entre as próprias contas e aplicações automáticas, e já põe categoria no que tem certeza.
   Faturas de cartão em PDF (pessoal, com vários cartões adicionais, e empresarial) são conferidas cartão a cartão

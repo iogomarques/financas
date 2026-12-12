@@ -1,12 +1,12 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212163744';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212163744';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212163744';
-import { lerPlanilha } from './importer.js?v=20261212163744';
-import { normDesc } from './extrato.js?v=20261212163744';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212163744';
-import { ILUSTRA } from './ilustra.js?v=20261212163744';
-import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212163744';
-import { abrirImportacaoLote } from './importar.js?v=20261212163744';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212165956';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212165956';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212165956';
+import { lerPlanilha } from './importer.js?v=20261212165956';
+import { normDesc } from './extrato.js?v=20261212165956';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212165956';
+import { ILUSTRA } from './ilustra.js?v=20261212165956';
+import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212165956';
+import { abrirImportacaoLote } from './importar.js?v=20261212165956';
 
 const app = document.getElementById('app');
 const S = {
