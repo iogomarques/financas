@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212140420';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212140420';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212140420';
-import { lerPlanilha } from './importer.js?v=20261212140420';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212140420';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212140420';
-import { ILUSTRA } from './ilustra.js?v=20261212140420';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212143436';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212143436';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212143436';
+import { lerPlanilha } from './importer.js?v=20261212143436';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212143436';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212143436';
+import { ILUSTRA } from './ilustra.js?v=20261212143436';
 
 const app = document.getElementById('app');
 const S = {
@@ -493,8 +493,14 @@ function mesPadrao() {
   return { ano: Math.floor(n / 100), mes: n % 100 };
 }
 
-/** Selo da marca (redesign 2026-12): "MQ$" na fonte do site, no lugar do logo 3D. */
-const LOGO = (tam = '') => `<i class="logo-mq ${tam}" aria-hidden="true">MQ<span>$</span></i>`;
+const LOGO_SVG = `<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#f59e0b"/>
+  <path d="M512 150 V396 Q512 512 396 512 H150 Z" fill="#d97706" opacity=".55"/><path d="M196 112 Q256 92 316 112 L292 186 L220 186 Z" fill="#fff"/>
+  <path d="M214 190 C 140 232, 92 312, 104 372 C 116 428, 178 448, 256 448 C 334 448, 396 428, 408 372 C 420 312, 372 232, 298 190 Z" fill="#fff"/>
+  <rect x="200" y="176" width="112" height="26" rx="13" fill="#92400e"/>
+  <text x="256" y="372" text-anchor="middle" font-family="Geist, system-ui, sans-serif" font-weight="750" font-size="108" letter-spacing="-5" fill="#b45309">MQ$</text></svg>`;
+/** Logo do Finanças Marques: saco de dinheiro com "MQ$" (ícone de app, desenho próprio).
+    Só cores sólidas: o mesmo trecho aparece no menu e no topo, e um degradê com id repetido some no celular. */
+const LOGO = (tam = '') => `<i class="logo-mq ${tam}">${LOGO_SVG}</i>`;
 
 function rota() {
   const h = location.hash.replace(/^#\/?/, '').split('/');

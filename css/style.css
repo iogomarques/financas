@@ -2078,21 +2078,6 @@ h2.secao::before { display: none; }
 .kpi-ic { border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
 .kpi-ic .mi { font-size: 21px; }
 
-/* Selo da marca "MQ$" (substitui o logo 3D dentro do site) */
-.logo-mq {
-  flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
-  background: var(--accent); color: var(--accent-ink);
-  font-style: normal; font-weight: 650; font-size: .78rem; letter-spacing: -.04em; line-height: 1;
-}
-.logo-mq span { font-weight: 500; opacity: .8; margin-inline-start: .5px; }
-.logo-mq.grande { width: 52px; height: 52px; border-radius: 13px; font-size: 1.15rem; }
-.logo-mq.mini { width: 26px; height: 26px; border-radius: 7px; font-size: .62rem; }
-.topo .logo-mq { width: 32px; height: 32px; }
-@media (min-width: 901px) {
-  .lateral .marca { padding-left: 2.6rem; }
-  .layout.compacto .lateral .marca { padding: 0 0 .6rem; }
-}
-
 /* Início no celular: Visão geral em grade 2×2 compacta */
 @media (max-width: 560px) {
   .vg-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
@@ -2102,11 +2087,6 @@ h2.secao::before { display: none; }
   .vg-grade .vg strong { font-size: 1.02rem; letter-spacing: -.025em; }
   .vg-grade .vg span:not(.mi):not(.vg-icone) { font-size: .78rem; }
   .vg-grade .vg .vg-seta { display: none; }
-}
-.logo-mq { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
-@media (min-width: 901px) {
-  .lateral .marca { padding-left: 2.3rem; gap: .5rem; }
-  .lateral .logo-mq { width: 32px; height: 32px; font-size: .74rem; }
 }
 
 /* =====================================================================
@@ -2151,3 +2131,65 @@ h2.secao::before { display: none; }
 .kpi-ic { border-radius: 50%; background: var(--cor, var(--cor-azul)); color: #fff; }
 .kpi-ic .mi { font-variation-settings: "FILL" 1, "wght" 500, "GRAD" 0, "opsz" 24; }
 :root[data-theme="dark"] .kpi-ic { color: rgba(0, 0, 0, .8); }
+
+/* =====================================================================
+   ESTILO MINHAS FINANÇAS (2026-12-12, pedido do Iogo): formas do app
+   (pílulas, botão "+" redondo, cards bem arredondados e sem borda no escuro,
+   logo grande no menu), mantendo as cores e o menu atuais. Camada final.
+   ===================================================================== */
+:root { --radius: 20px; }
+
+/* logo: saco de dinheiro com MQ$ */
+.logo-mq { flex: none; display: block; width: 38px; height: 38px; font-style: normal; }
+.logo-mq svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .18)); }
+.logo-mq.grande { width: 64px; height: 64px; }
+.logo-mq.mini { width: 26px; height: 26px; }
+.logo-mq.mini svg { filter: none; }
+.topo .logo-mq { width: 38px; height: 38px; }
+
+/* menu lateral (computador): logo grande centralizado, itens em pílula */
+@media (min-width: 901px) {
+  .lateral .marca {
+    position: relative; flex-direction: column; align-items: center; text-align: center;
+    gap: .45rem; padding: .4rem 0 1rem; margin: 0 .2rem; border-bottom: 1px solid var(--border);
+  }
+  .lateral .logo-mq { width: 72px; height: 72px; }
+  .lateral .marca > span { font-size: 1.15rem; font-weight: 700; letter-spacing: -.02em; justify-items: center; white-space: nowrap; }
+  .lateral .marca small { font-size: .78rem; font-weight: 500; }
+  .lateral .menu-alternar { position: absolute; top: 0; left: 0; }
+  .layout.compacto .lateral .marca { padding: 0 0 .6rem; }
+  .layout.compacto .lateral .logo-mq { width: 40px; height: 40px; }
+  .nav a, .nav-botao { border-radius: 999px; padding: .55rem .9rem; }
+  .lateral-pe { border-radius: 16px; }
+}
+.tema { border-radius: 999px; }
+.tema button { border-radius: 999px; }
+
+/* cards: mais arredondados; no escuro sem borda (como no app), no claro com borda fina */
+.card { border-radius: var(--radius); }
+:root[data-theme="dark"] .card { border-color: transparent; }
+
+/* botões em pílula e "+" redondo */
+.btn { border-radius: 999px; }
+.btn.primario { border-radius: 999px; }
+.btn-redondo { width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.btn-redondo .mi { font-size: 26px; }
+.mes-pilula { border-radius: 999px; padding: .2rem; }
+.mp-seta { border-radius: 50%; width: 36px; height: 36px; }
+.faixa-aviso { border-radius: 16px; }
+.aviso-item { border-radius: 14px; }
+
+/* Visão geral: círculos maiores */
+.vg .vg-icone, .vg-icone { width: 48px; height: 48px; }
+.vg .vg-icone .mi { font-size: 26px; }
+.vg strong { font-size: 1.15rem; }
+
+/* folha "Mais" no celular */
+.folha-lista a { border-radius: 16px; }
+@media (min-width: 901px) {
+  .lateral { gap: .6rem; }
+  .lateral .logo-mq { width: 60px; height: 60px; }
+  .lateral .marca { padding: .2rem 0 .75rem; gap: .35rem; }
+  .nav a, .nav-botao { padding: .48rem .9rem; }
+  .nav-titulo { padding: .75rem .9rem .3rem; }
+}

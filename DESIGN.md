@@ -1,7 +1,8 @@
 # Finanças Marques — visual (redesign 2026-12)
 
-Direção: **site colorido e organizado**. Estrutura limpa (cards com borda fina, fonte Geist, menu agrupado),
-com bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca: dourado do selo MQ$.
+Direção: **colorido, no estilo do app Minhas Finanças** (formas: pílulas, botão "+" redondo, cards bem
+arredondados e sem borda no escuro, logo grande no menu), com menu agrupado e fonte Geist.
+Bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca: logo do saco de dinheiro com MQ$.
 
 ## Tokens (em `css/style.css`)
 - Base: `--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-2`, `--muted` (topo do arquivo).
@@ -9,7 +10,8 @@ com bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca
 - Cores vivas (camada **SITE COLORIDO**, fim do arquivo): `--cor-azul`, `--cor-verde`, `--cor-vermelho`,
   `--cor-amarelo`, `--cor-roxo`, `--cor-ciano`, `--cor-rosa`, `--cor-laranja`, `--cor-cinza` (claro e escuro).
 - Dinheiro: `--pos` (verde) / `--neg` (vermelho). Gráficos: `--c-receita`, `--c-despesa`, `--c-saldo`.
-- Forma: `--radius` 14px (cards), `--radius-sm` 10px (botões, campos). Ícones redondos e coloridos.
+- Forma (camada **ESTILO MINHAS FINANÇAS**, fim do CSS): `--radius` 20px nos cards, botões/menu/mês em pílula,
+  "+" redondo, cards sem borda no tema escuro. Campos usam `--radius-sm` 10px. Ícones redondos e coloridos.
 - Fonte: **Geist** (Google Fonts), números tabulares.
 - Tema: sempre `html[data-theme="light|dark"]`; o "Auto" é resolvido no `index.html` (`window.aplicarTema`).
 
@@ -26,7 +28,8 @@ com bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca
 ## Regras
 - Ícones: só Material Symbols Rounded (adicione o nome em `icon_names` no `index.html`). Sem emoji.
 - Sem barra colorida de um lado só (card, menu, títulos) e sem rótulo em CAIXA ALTA acima de título/valor.
-- Novas regras visuais vão nos tokens ou nas camadas do fim do CSS (REDESIGN 2026-12 e SITE COLORIDO).
+- Novas regras visuais vão nos tokens ou nas camadas do fim do CSS (REDESIGN 2026-12, SITE COLORIDO e
+  ESTILO MINHAS FINANÇAS — a última vale sobre as outras).
 
 ## Estrutura
 - Computador: menu lateral → Início, Transações, Contas, Cartões, Classificar · **Relatórios** (Gráficos, Categorias, Calendário, Ano, Todos os anos) · **Sistema** (Ajustes, Ajuda, Sincronizar).
@@ -34,4 +37,7 @@ com bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca
 - Início no celular: ordem própria (`ORDEM_CELULAR`): Visão geral (grade 2×2) → Saldo → Avisos → Últimas despesas → Cartões → Contas → gráficos. Vale enquanto a pessoa não salva a própria ordem em "Configurar resumo".
 
 ## Marca
-- Dentro do site o logo é o selo `LOGO()` ("MQ$" em dourado, fonte do site). Ícone da aba e do app: `icons/mq-*.png` (os arquivos `icon*` antigos, do desenho 3D, ficaram guardados).
+- Logo: **saco de dinheiro branco com "MQ$"** sobre quadrado laranja-dourado (`LOGO()` / `LOGO_SVG` em `js/app.js`).
+  Desenho próprio, só cores sólidas (sem degradê: o mesmo SVG aparece no menu e no topo, e degradê com id repetido some).
+- Ícone da aba e do app: `icons/logo-32.png`, `logo-180.png`, `logo-192.png`, `logo-512.png` (192/512 quadrados, o
+  celular arredonda). Os arquivos `icon*` antigos, do desenho 3D, ficaram guardados.

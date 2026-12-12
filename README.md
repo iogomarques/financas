@@ -1,7 +1,7 @@
 # Finanças Marques — site
 
 <p align="center">
-  <a href="https://iogomarques.github.io/financas/"><img src="icons/mq-192.png" width="120" alt="Logo Finanças Marques (selo MQ$)"></a>
+  <a href="https://iogomarques.github.io/financas/"><img src="icons/logo-192.png" width="120" alt="Logo Finanças Marques (saco de dinheiro MQ$)"></a>
 </p>
 
 <h2 align="center">👉 <a href="https://iogomarques.github.io/financas/">Abrir o site: iogomarques.github.io/financas</a></h2>
@@ -36,7 +36,7 @@ organização 15% / 6× / 70%).
 | `js/pdf-extrato.js` | Lê extratos e faturas em PDF |
 | `js/classes.js` | Categorias de gasto e regras de classificação automática |
 | `js/util.js` | Formatação e contas do tipo "=1598,4-38,9" |
-| `icons/` | Selo MQ$ (`mq-*.png`), logos dos bancos e o desenho 3D antigo |
+| `icons/` | Logo do app (`logo-*.png`), logos dos bancos e o desenho 3D antigo |
 | `supabase/schema.sql` | Tabelas e regras de segurança do banco |
 | `DESIGN.md` | Regras do visual (cores, fonte, menu) para manter o padrão |
 
@@ -89,7 +89,7 @@ Cada mudança grande de visual ganha uma marcação no GitHub antes de começar:
 - `backup-antes-cartoes-2026-11-17` — antes da fatura/limite dos cartões, categorias de receita e subcategorias
 - `backup-antes-graficos-2026-11-17` — antes da página de Gráficos
 - `backup-antes-visual-mf-2026-11-17` — antes do visual inspirado no Minhas Finanças, das páginas de cartão/conta e das parcelas
-- `backup-antes-redesign-2026-12-12` — antes do redesign de 12/12/2026 (fonte Geist, selo MQ$, menu com Relatórios e "Mais" no celular, site colorido; ver `DESIGN.md`)
+- `backup-antes-redesign-2026-12-12` — antes do redesign de 12/12/2026 (fonte Geist, logo novo MQ$, menu com Relatórios e "Mais" no celular, site colorido no estilo Minhas Finanças; ver `DESIGN.md`)
 
 Para voltar: `git checkout backup-visual-2026-11-17 -- css js index.html`, rodar `sh versao.sh`, fazer commit e `git push`.
 (O banco de dados não precisa mudar: as colunas novas são ignoradas pelo visual antigo.)
