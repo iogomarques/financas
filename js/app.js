@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212112856';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212112856';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212112856';
-import { lerPlanilha } from './importer.js?v=20261212112856';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212112856';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212112856';
-import { ILUSTRA } from './ilustra.js?v=20261212112856';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212113216';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212113216';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212113216';
+import { lerPlanilha } from './importer.js?v=20261212113216';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212113216';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212113216';
+import { ILUSTRA } from './ilustra.js?v=20261212113216';
 
 const app = document.getElementById('app');
 const S = {
@@ -469,6 +469,19 @@ function efetivos() {
 /** Percentuais de "Organização finanças" do perfil do usuário. */
 function prefs() {
   return { ...PREFS_PADRAO, ...(S.data.prefs[S.perfilId] || {}) };
+}
+
+/* Tipos de rendimento criados pela pessoa (fora da receita), além de rendimento, cashback e outras rendas */
+const tiposRenda = () => (Array.isArray(prefs().rendas_tipos) ? prefs().rendas_tipos : []);
+async function salvarTiposRenda(lista) {
+  S.data.prefs[S.perfilId] = await S.store.savePrefs(S.perfilId, { ...prefs(), rendas_tipos: lista });
+}
+async function criarTipoRenda() {
+  const nome = (prompt('Nome do novo tipo de rendimento (ex.: Dividendos, Tesouro, Cashback Nubank):') || '').trim().slice(0, 40);
+  if (!nome) return null;
+  if (tiposRenda().some((t) => normDesc(t.nome) === normDesc(nome)) || ['rendimento', 'cashback', 'outras rendas'].includes(normDesc(nome))) { toast('Já existe um tipo com esse nome.', 'erro'); return null; }
+  const t = { id: crypto.randomUUID().slice(0, 8), nome };
+  try { await salvarTiposRenda([...tiposRenda(), t]); toast(`Tipo "${nome}" criado.`); return t; } catch (e) { toast(e.message, 'erro'); return null; }
 }
 
 /** Mês mostrado por padrão: o último lançado (até o mês atual) ou o mês atual. */
@@ -1103,6 +1116,7 @@ function renderMes(main, ano, mes) {
               <div><dt>Rendimento dos investimentos</dt><dd>${fmtBRL(l.rendimento)}</dd></div>
               ${l.cashback !== null ? `<div><dt>Cashback</dt><dd>${fmtBRL(l.cashback)}</dd></div>` : ''}
               ${l.outrasRendas !== null ? `<div><dt>Outras rendas</dt><dd>${fmtBRL(l.outrasRendas)}</dd></div>` : ''}
+              ${tiposRenda().filter((t) => l.rendas?.[t.id] !== null && l.rendas?.[t.id] !== undefined).map((t) => `<div><dt>${esc(t.nome)}</dt><dd>${fmtBRL(l.rendas[t.id])}</dd></div>`).join('')}
               <div><dt>Total investido em ${ano}</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
             </dl>
           </section>
@@ -4776,6 +4790,7 @@ function renderGeral(main) {
         ['Total de rendimento', st.totalRendimento],
         ['Total de cashback', st.totalCashback],
         ['Total de outras rendas', st.totalOutrasRendas],
+        ...tiposRenda().map((t) => [`Total de ${t.nome}`, st.totalPorRenda?.[t.id] ?? 0]),
       ]],
       ['Saldo financeiro (invest. + débito)', [
         ['Último saldo informado', st.ultimoSaldo],
@@ -5088,7 +5103,7 @@ function renderAnoPlanilha(main, ano) {
             <th>Mês</th><th>Receita total</th>
             ${colunas.map((cat) => `<th>${esc(cat.nome)}</th>`).join('')}
             <th class="calc">Total despesas</th><th class="calc">Saldo mês</th>
-            <th>Investimento</th><th>Rendimento</th><th>Cashback</th><th>Outras rendas</th><th>Saldo inicial</th>
+            <th>Investimento</th><th>Rendimento</th><th>Cashback</th><th>Outras rendas</th>${tiposRenda().map((t) => `<th>${esc(t.nome)}</th>`).join('')}<th>Saldo inicial</th>
             <th class="calc">Saldo final</th><th class="calc">Resultado saldo</th>
           </tr></thead>
           <tbody>
@@ -5099,7 +5114,7 @@ function renderAnoPlanilha(main, ano) {
                 ${tdF(l.receita, f.receita)}
                 ${colunas.map((cat) => tdF(l.desp[cat.id], f['cat:' + cat.id])).join('')}
                 ${td(l.totalDesp, false, true)}${td(l.saldoMes, true, true)}
-                ${tdF(l.investimento, f.investimento)}${tdF(l.rendimento, f.rendimento)}${tdF(l.cashback, f.cashback)}${tdF(l.outrasRendas, f.outras_rendas)}${tdF(l.saldoIni, f.saldo_inicial)}
+                ${tdF(l.investimento, f.investimento)}${tdF(l.rendimento, f.rendimento)}${tdF(l.cashback, f.cashback)}${tdF(l.outrasRendas, f.outras_rendas)}${tiposRenda().map((t) => tdF(l.rendas?.[t.id] ?? null, f['renda:' + t.id])).join('')}${tdF(l.saldoIni, f.saldo_inicial)}
                 ${td(l.saldoFin, false, true)}${td(l.resultado, true, true)}
               </tr>`;
             }).join('')}
@@ -5108,7 +5123,7 @@ function renderAnoPlanilha(main, ano) {
             <th>Total</th><td>${fmtNum(tot('receita'))}</td>
             ${colunas.map((cat) => `<td>${fmtNum(linhas.reduce((s, l) => s + (l.desp[cat.id] ?? 0), 0))}</td>`).join('')}
             <td class="calc">${fmtNum(st.gastoTotal)}</td><td class="calc ${cls(st.saldoTotal)}">${fmtNum(st.saldoTotal)}</td>
-            <td>${fmtNum(st.totalInvestido)}</td><td>${fmtNum(st.totalRendimento)}</td><td>${fmtNum(st.totalCashback)}</td><td>${fmtNum(st.totalOutrasRendas)}</td><td></td><td class="calc"></td>
+            <td>${fmtNum(st.totalInvestido)}</td><td>${fmtNum(st.totalRendimento)}</td><td>${fmtNum(st.totalCashback)}</td><td>${fmtNum(st.totalOutrasRendas)}</td>${tiposRenda().map((t) => `<td>${fmtNum(st.totalPorRenda?.[t.id] ?? 0)}</td>`).join('')}<td></td><td class="calc"></td>
             <td class="calc ${cls(st.resultadoAcumulado)}">${fmtNum(st.resultadoAcumulado)}</td>
           </tr></tfoot>
         </table>
@@ -5142,6 +5157,7 @@ function renderAnoPlanilha(main, ano) {
         ['Total de rendimento', st.totalRendimento],
         ['Total de cashback', st.totalCashback],
         ['Total de outras rendas', st.totalOutrasRendas],
+        ...tiposRenda().map((t) => [`Total de ${t.nome}`, st.totalPorRenda?.[t.id] ?? 0]),
       ]],
       ['Organização finanças', [
         [`Dinheiro esperado investir (${fmtPct(prefs().pct_investir)})`, st.investirEsperado],
@@ -5229,6 +5245,8 @@ async function abrirEditor(ano, mes) {
           ${campo('rendimento', 'Rendimento dos investimentos', rec.rendimento, f.rendimento, 'Juros e rendimento do dinheiro guardado (CDB, poupança, caixinha…).')}
           ${campo('cashback', 'Cashback', rec.cashback, f.cashback, 'Dinheiro de volta do cartão ou de compras.')}
           ${campo('outras_rendas', 'Outras rendas', rec.outras_rendas, f.outras_rendas, 'Dividendos, juros de outros investimentos, prêmios… Anote a origem em Observação.')}
+          ${tiposRenda().map((t) => campo('renda:' + t.id, t.nome, rec.rendas?.[t.id], f['renda:' + t.id])).join('')}
+          <button type="button" class="link-peq" data-acao="novo-tipo-renda">+ criar tipo de rendimento</button>
         </fieldset>
         <fieldset><legend>Investimento e saldo</legend>
           ${campo('investimento', 'Investimento feito no mês', rec.investimento, f.investimento)}
@@ -5250,7 +5268,7 @@ async function abrirEditor(ano, mes) {
   const fechar = () => { dlg.close(); dlg.remove(); };
 
   function ler() {
-    const out = { perfil_id: S.perfilId, ano, mes, despesas: {}, formulas: {}, observacao: form.observacao.value.trim() || null };
+    const out = { perfil_id: S.perfilId, ano, mes, despesas: {}, rendas: {}, formulas: {}, observacao: form.observacao.value.trim() || null };
     let erro = null;
     // Campos travados (vindos dos lançamentos) não são salvos no mês
     form.querySelectorAll('input[name]:not([disabled])').forEach((inp) => {
@@ -5261,6 +5279,8 @@ async function abrirEditor(ano, mes) {
         prev.textContent = formula ? `= ${fmtBRL(value)}` : '';
         if (inp.name.startsWith('cat:')) {
           if (value !== null) out.despesas[inp.name.slice(4)] = value;
+        } else if (inp.name.startsWith('renda:')) {
+          if (value !== null) out.rendas[inp.name.slice(6)] = value;
         } else out[inp.name] = value;
         if (formula) out.formulas[inp.name] = formula;
       } catch (e) {
@@ -5289,6 +5309,14 @@ async function abrirEditor(ano, mes) {
 
   form.addEventListener('input', atualizarResumo);
   atualizarResumo();
+  // criar um tipo de rendimento sem sair do mês: o campo novo aparece na hora
+  form.querySelector('[data-acao="novo-tipo-renda"]')?.addEventListener('click', async (e) => {
+    const botao = e.currentTarget; // guardado antes da espera (depois dela o evento já não aponta o botão)
+    const t = await criarTipoRenda();
+    if (!t) return;
+    botao.insertAdjacentHTML('beforebegin', campo('renda:' + t.id, t.nome, null, null));
+    form.querySelector(`[name="renda:${t.id}"]`)?.focus();
+  });
 
   async function salvar() {
     const { out, erro } = ler();
@@ -5625,6 +5653,18 @@ function renderAjustes(main) {
 
     ` : ''}
 
+    <section class="card" id="tipos-renda">
+      <h2>Tipos de rendimento</h2>
+      <p class="sub">Entradas que não entram na receita do mês. Rendimento, Cashback e Outras rendas já vêm prontos; crie outros (ex.: Dividendos, Tesouro, Cashback Nubank) e eles aparecem no "Lançar mês", na Visão do mês e na planilha do Ano.</p>
+      <ul class="tipos-renda">
+        <li class="fixo"><span>Rendimento dos investimentos</span><small>padrão</small></li>
+        <li class="fixo"><span>Cashback</span><small>padrão</small></li>
+        <li class="fixo"><span>Outras rendas</span><small>padrão</small></li>
+        ${tiposRenda().map((t) => `<li><input value="${esc(t.nome)}" maxlength="40" data-renomear-renda="${t.id}" aria-label="Nome do tipo"><button type="button" class="btn perigo" data-apagar-renda="${t.id}">Apagar</button></li>`).join('')}
+      </ul>
+      <button type="button" class="btn" data-a="novo-tipo-renda">${ICON.mais}<span>Criar tipo de rendimento</span></button>
+    </section>
+
     <section class="card">
       <h2>Metas</h2>
       <p class="sub">Calculadas sobre a receita: quanto investir, quantos meses de reserva ter e o máximo para gastar. Aparecem nas telas Mês e Ano.</p>
@@ -5806,6 +5846,22 @@ function renderAjustes(main) {
       } catch (e) { toast(e.message, 'erro'); }
     });
   });
+
+  // --- tipos de rendimento
+  main.querySelector('[data-a="novo-tipo-renda"]')?.addEventListener('click', async () => { if (await criarTipoRenda()) render(); });
+  main.querySelectorAll('[data-renomear-renda]').forEach((inp) => inp.addEventListener('change', async () => {
+    const nome = inp.value.trim();
+    if (!nome) { toast('O nome não pode ficar vazio.', 'erro'); render(); return; }
+    await salvarTiposRenda(tiposRenda().map((t) => (t.id === inp.dataset.renomearRenda ? { ...t, nome } : t)));
+    toast('Tipo renomeado.');
+  }));
+  main.querySelectorAll('[data-apagar-renda]').forEach((b) => b.addEventListener('click', async () => {
+    const t = tiposRenda().find((x) => x.id === b.dataset.apagarRenda);
+    const usado = S.data.meses.some((m) => m.rendas?.[t.id] !== undefined && m.rendas?.[t.id] !== null);
+    if (!confirm(`Apagar o tipo "${t.nome}"?${usado ? '\n\nOs valores já lançados nele deixam de aparecer (ficam guardados no mês).' : ''}`)) return;
+    await salvarTiposRenda(tiposRenda().filter((x) => x.id !== t.id));
+    render();
+  }));
 
   // --- preferências
   main.querySelector('.prefs').addEventListener('submit', async (e) => {

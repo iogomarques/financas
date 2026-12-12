@@ -392,3 +392,8 @@ grant execute on function public.fin_ping() to anon, authenticated;
 -- (2026-12-12) Entradas fora da receita do mês: rendimento (já existia), cashback e outras rendas.
 alter table public.fin_meses add column if not exists cashback numeric;
 alter table public.fin_meses add column if not exists outras_rendas numeric;
+
+-- (2026-12-12) Tipos de rendimento criados pela pessoa: lista em fin_preferencias.rendas_tipos
+-- ([{id, nome}]) e o valor de cada mês em fin_meses.rendas ({ id: valor }).
+alter table public.fin_preferencias add column if not exists rendas_tipos jsonb not null default '[]'::jsonb;
+alter table public.fin_meses add column if not exists rendas jsonb not null default '{}'::jsonb;

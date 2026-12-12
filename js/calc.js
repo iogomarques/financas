@@ -26,6 +26,7 @@ export function indexMeses(meses) {
 export function mesTemDados(rec) {
   if (!rec) return false;
   if (['receita', 'investimento', 'rendimento', 'cashback', 'outras_rendas', 'saldo_inicial'].some((k) => num(rec[k]) !== null)) return true;
+  if (Object.values(rec.rendas || {}).some((v) => num(v) !== null)) return true;
   return Object.values(rec.despesas || {}).some((v) => num(v) !== null);
 }
 
@@ -58,6 +59,7 @@ export function linhaMes(ano, mes, map, cats) {
     rendimento: num(rec?.rendimento),
     cashback: num(rec?.cashback),
     outrasRendas: num(rec?.outras_rendas),
+    rendas: Object.fromEntries(Object.entries(rec?.rendas || {}).map(([k, v]) => [k, num(v)])), // tipos criados pela pessoa
     saldoIni,
     saldoFin,
     resultado: saldoIni === null || saldoFin === null ? null : saldoFin - saldoIni,
@@ -97,6 +99,7 @@ export function estatisticas(rows, cats, prefs) {
     totalRendimento: sum(vals('rendimento')),
     totalCashback: sum(vals('cashback')),
     totalOutrasRendas: sum(vals('outrasRendas')),
+    totalPorRenda: rows.reduce((acc, r) => { for (const [k, v] of Object.entries(r.rendas || {})) if (v !== null) acc[k] = (acc[k] || 0) + v; return acc; }, {}),
     saldoInicio: saldosIni.length ? saldosIni[0] : null,
     ultimoSaldo: saldosIni.length ? saldosIni[saldosIni.length - 1] : null,
     resultadoAcumulado: sum(resultados),

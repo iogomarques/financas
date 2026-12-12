@@ -1957,3 +1957,12 @@ button.mf-cab-ic:hover { background: var(--surface-2); }
 dialog.mf-modelo-dlg { width: min(620px, calc(100vw - 24px)); }
 .mf-modelo-previa { display: flex; justify-content: center; margin-bottom: .6rem; }
 .mf-modelo-previa .cartao-vis { max-width: 320px; }
+
+/* Tipos de rendimento (Ajustes) e botão "+ criar tipo" no Lançar mês */
+.tipos-renda { list-style: none; margin: .6rem 0 .8rem; padding: 0; display: grid; gap: .35rem; max-width: 520px; }
+.tipos-renda li { display: flex; align-items: center; gap: .5rem; }
+.tipos-renda li.fixo { justify-content: space-between; padding: .55rem .8rem; border-radius: 10px; background: var(--surface-2); }
+.tipos-renda li.fixo small { color: var(--muted); }
+.tipos-renda li input { flex: 1; }
+button.link-peq { border: 0; background: transparent; padding: .3rem 0; color: var(--accent); font: inherit; font-size: .88rem; cursor: pointer; text-align: start; }
+button.link-peq:hover { text-decoration: underline; }

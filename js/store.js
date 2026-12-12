@@ -10,12 +10,12 @@
 //     meses:       [{perfil_id, ano, mes, receita, investimento, rendimento, saldo_inicial, despesas, formulas, observacao}],
 //     lancamentos: [{id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave}],
 //     prefs:       { [perfil_id]: {pct_investir, meses_reserva, pct_max_gasto} } }
-import { uid } from './util.js?v=20261212112856';
+import { uid } from './util.js?v=20261212113216';
 
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
 // meus_nomes: nomes que identificam as próprias contas (Pix/TED com eles = transferência entre contas)
-export const PREFS_PADRAO = { pct_investir: 0.15, meses_reserva: 6, pct_max_gasto: 0.7, meus_nomes: [], modo: null };
+export const PREFS_PADRAO = { pct_investir: 0.15, meses_reserva: 6, pct_max_gasto: 0.7, meus_nomes: [], modo: null, rendas_tipos: [] };
 
 export async function createStore() {
   const cfg = window.FIN_CONFIG || {};
@@ -216,8 +216,8 @@ async function supabaseStore(cfg) {
   const CAT_COLS = 'id, perfil_id, nome, tipo, ordem, ativo, banco, estilo, titular, subtipo, saldo_inicial, saldo_desde, limite, dia_fechamento, dia_vencimento';
   const CLASSE_COLS = 'id, perfil_id, nome, cor, ordem, ativo, escopo_padrao, tipo, pai_id';
   const REGRA_COLS = 'id, perfil_id, texto, classe_id, escopo';
-  const MES_COLS = 'perfil_id, ano, mes, receita, investimento, rendimento, cashback, outras_rendas, saldo_inicial, despesas, formulas, observacao';
-  const PREF_COLS = 'perfil_id, pct_investir, meses_reserva, pct_max_gasto, meus_nomes, modo, resumo';
+  const MES_COLS = 'perfil_id, ano, mes, receita, investimento, rendimento, cashback, outras_rendas, rendas, saldo_inicial, despesas, formulas, observacao';
+  const PREF_COLS = 'perfil_id, pct_investir, meses_reserva, pct_max_gasto, meus_nomes, modo, resumo, rendas_tipos';
   const LANC_COLS = 'id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave, sentido, recorrencia, parcela, parcelas, portador';
 
   const comId = (row, x) => (x.id ? { ...row, id: x.id } : row);
@@ -234,7 +234,7 @@ async function supabaseStore(cfg) {
   const limpaMes = (r) => ({
     perfil_id: r.perfil_id, ano: r.ano, mes: r.mes,
     receita: r.receita ?? null, investimento: r.investimento ?? null, rendimento: r.rendimento ?? null,
-    cashback: r.cashback ?? null, outras_rendas: r.outras_rendas ?? null,
+    cashback: r.cashback ?? null, outras_rendas: r.outras_rendas ?? null, rendas: r.rendas || {},
     saldo_inicial: r.saldo_inicial ?? null, despesas: r.despesas || {}, formulas: r.formulas || {},
     observacao: r.observacao || null,
   });
@@ -384,6 +384,7 @@ async function supabaseStore(cfg) {
         meus_nomes: Array.isArray(p.meus_nomes) ? p.meus_nomes : [],
         modo: p.modo === 'controle' || p.modo === 'organizacao' ? p.modo : null,
         resumo: p.resumo && typeof p.resumo === 'object' ? p.resumo : null,
+        rendas_tipos: Array.isArray(p.rendas_tipos) ? p.rendas_tipos : [],
       };
       const salvo = check(await sb.from('fin_preferencias').upsert(row, { onConflict: 'user_id,perfil_id' }).select(PREF_COLS).single());
       const { perfil_id: _id, ...resto } = salvo;
