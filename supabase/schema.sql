@@ -379,3 +379,12 @@ create or replace function public.fin_ping() returns integer
 language sql stable set search_path = '' as $$ select 1 $$;
 revoke all on function public.fin_ping() from public;
 grant execute on function public.fin_ping() to anon, authenticated;
+
+-- (2026-12-12) O "select 1" sozinho não contou como atividade e o projeto pausou mesmo assim.
+-- Agora a função lê uma tabela de verdade, e a tarefa roda 4 vezes por dia.
+create or replace function public.fin_ping() returns integer
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select 1 from public.fin_preferencias limit 1), 1)
+$$;
+revoke all on function public.fin_ping() from public;
+grant execute on function public.fin_ping() to anon, authenticated;
