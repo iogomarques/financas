@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212174544';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212174544';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212174544';
-import { lerPlanilha } from './importer.js?v=20261212174544';
-import { normDesc } from './extrato.js?v=20261212174544';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212174544';
-import { ILUSTRA } from './ilustra.js?v=20261212174544';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261212174544';
-import { CORES_CATEGORIA } from './icones.js?v=20261212174544';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261212174544';
-import { abrirImportacaoLote } from './importar.js?v=20261212174544';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212175606';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212175606';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212175606';
+import { lerPlanilha } from './importer.js?v=20261212175606';
+import { normDesc } from './extrato.js?v=20261212175606';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212175606';
+import { ILUSTRA } from './ilustra.js?v=20261212175606';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261212175606';
+import { CORES_CATEGORIA } from './icones.js?v=20261212175606';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261212175606';
+import { abrirImportacaoLote } from './importar.js?v=20261212175606';
 
 const app = document.getElementById('app');
 const S = {
@@ -4580,6 +4580,42 @@ function cardSemClasses(tipo = 'despesa') {
   </section>`;
 }
 /**
+ * Categorias principais sem ícone ou com cor repetida (ex.: criadas por uma versão antiga do site).
+ * Devolve a lista do que mudar: [{ c, icone, cor }].
+ */
+function aparenciaAjustar() {
+  const raizes = classes().filter((c) => !c.pai_id && c.ativo !== false);
+  const doModelo = (c) => (MODELO_CATEGORIAS[tipoDaClasse(c)] || []).find((m) => normDesc(m[0]) === normDesc(c.nome));
+  const usadas = new Set();
+  const mudar = [];
+  const repetidas = [];
+  for (const c of raizes) {
+    const cor = (c.cor || '').toLowerCase();
+    if (!cor || usadas.has(cor)) repetidas.push(c); else usadas.add(cor);
+  }
+  for (const c of raizes) {
+    const icone = c.icone || doModelo(c)?.[4] || iconeSugerido(c);
+    let cor = c.cor;
+    if (repetidas.includes(c)) {
+      const pref = doModelo(c)?.[1];
+      cor = (pref && !usadas.has(pref) ? pref : CORES_CATEGORIA.find((x) => !usadas.has(x))) || c.cor;
+      usadas.add(cor);
+    }
+    if (icone !== c.icone || cor !== c.cor) mudar.push({ c, icone, cor });
+  }
+  return mudar;
+}
+async function ajustarAparencia() {
+  let n = 0;
+  for (const { c, icone, cor } of aparenciaAjustar()) {
+    Object.assign(c, await S.store.saveClasse({ ...c, icone, cor }));
+    for (const f of S.data.classes.filter((x) => x.pai_id === c.id && x.cor !== c.cor)) Object.assign(f, await S.store.saveClasse({ ...f, cor: c.cor }));
+    n++;
+  }
+  return n;
+}
+
+/**
  * "Modelo da família": cria de uma vez as categorias (com ícones e cores) e as contas e cartões dos extratos.
  * Só cria o que falta (pelo nome); nada é apagado nem duplicado.
  */
@@ -4598,6 +4634,7 @@ function abrirModeloFamilia() {
   const itens = [
     { k: 'despesa', grupo: 'Categorias', titulo: 'Categorias de gasto', desc: `${MODELO_CATEGORIAS.despesa.length} categorias com ícone e cor, e as subcategorias`, ic: 'shopping_bag', falta: faltamCats('despesa') },
     { k: 'receita', grupo: 'Categorias', titulo: 'Categorias de receita', desc: MODELO_CATEGORIAS.receita.map((x) => x[0]).join(', '), ic: 'paid', falta: faltamCats('receita') },
+    { k: 'aparencia', grupo: 'Categorias', titulo: 'Ícones e cores', desc: 'Dá ícone a quem não tem e troca as cores repetidas (cada categoria com a sua)', ic: 'palette', falta: aparenciaAjustar().length, ajustar: true },
     ...MODELO_CONTAS.map((m, i) => ({ k: `conta${i}`, grupo: 'Contas e cartões', titulo: m.nome, m,
       desc: `${m.tipo === 'credito' ? 'Cartão de crédito' : 'Conta corrente'}${m.subtipo === 'empresa' ? ' · gastos contam como empresa' : ''}`,
       ic: m.tipo === 'credito' ? 'credit_card' : 'account_balance', falta: existeConta(m) ? 0 : 1 })),
@@ -4615,12 +4652,12 @@ function abrirModeloFamilia() {
           <input type="checkbox" name="${x.k}" ${x.falta ? 'checked' : 'disabled'}>
           <span class="ic-cat" style="--cor:var(--accent)" aria-hidden="true">${mi(x.ic)}</span>
           <span><b>${esc(x.titulo)}</b><small>${esc(x.desc)}</small></span>
-          <span class="tag ${x.falta ? '' : 'pos'}">${x.falta ? (x.k.startsWith('conta') ? 'criar' : `${x.falta} a criar`) : 'já existe'}</span>
+          <span class="tag ${x.falta ? '' : 'pos'}">${x.falta ? (x.k.startsWith('conta') ? 'criar' : `${x.falta} a ${x.ajustar ? 'ajustar' : 'criar'}`) : x.ajustar ? 'tudo certo' : 'já existe'}</span>
         </label>`).join('')}</div>`).join('')}
     </div>
     <footer><span></span><div class="direita">
       <button type="button" class="btn" data-a="cancelar">Cancelar</button>
-      <button type="submit" class="btn primario" autofocus ${itens.some((x) => x.falta) ? '' : 'disabled'}>${itens.some((x) => x.falta) ? 'Criar o que está marcado' : 'Tudo já existe'}</button>
+      <button type="submit" class="btn primario" autofocus ${itens.some((x) => x.falta) ? '' : 'disabled'}>${itens.some((x) => x.falta) ? 'Aplicar o que está marcado' : 'Tudo já existe'}</button>
     </div></footer>
   </form>`;
   const form = dlg.querySelector('form');
@@ -4632,12 +4669,14 @@ function abrirModeloFamilia() {
     let cats = 0; let contas = 0;
     try {
       for (const tipo of ['despesa', 'receita']) if (form[tipo]?.checked) cats += await criarClassesSugeridas(tipo);
+      const ajustadas = form.aparencia?.checked ? await ajustarAparencia() : 0;
       let ordem = S.data.categorias.length;
       for (const x of itens.filter((i) => i.m && form[i.k]?.checked && !existeConta(i.m))) {
         S.data.categorias.push(await S.store.saveCategoria({ perfil_id: S.perfilId, ...x.m, ordem: ++ordem, ativo: true }));
         contas++;
       }
-      toast([cats && `${cats} categorias e subcategorias`, contas && `${contas} ${contas === 1 ? 'conta/cartão' : 'contas e cartões'}`].filter(Boolean).join(' e ') + ' criados.');
+      toast([cats && `${cats} categorias e subcategorias criadas`, contas && `${contas} ${contas === 1 ? 'conta/cartão criado' : 'contas e cartões criados'}`,
+        ajustadas && `${ajustadas} ${ajustadas === 1 ? 'categoria ganhou' : 'categorias ganharam'} ícone e cor`].filter(Boolean).join(' · ') + '.');
       fechar(); render();
     } catch (ex) { toast(ex.message, 'erro'); btn.disabled = false; btn.classList.remove('ocupado'); }
   });
