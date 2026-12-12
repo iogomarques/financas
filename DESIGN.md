@@ -16,7 +16,7 @@ Modo da tela: *Operar* — precisão e contenção, não efeito.
 - Nada de rótulo em CAIXA ALTA acima de título/valor.
 - Ícones: só Material Symbols Rounded (adicione o nome em `icon_names` no `index.html`). Sem emoji.
 - Ícone de categoria: fundo suave da cor + desenho na cor (`.ic-cat`).
-- Cores em JS (Chart.js): use `cssVar('--token')`, nunca hex fixo.
+- Cores em JS (Chart.js): use `cssVar('--token')`, nunca hex fixo. Todo gráfico passa pelo plugin `coresVisiveis` (js/app.js): cor com contraste mínimo de 3:1 com o fundo, fatia mínima de 2,5% na rosca e barra mínima de 2,5% da maior (a dica mostra sempre o valor real). Barras em HTML: use `corVisivel(cor)`.
 - Novas regras visuais vão na camada **REDESIGN 2026-12** no fim do CSS ou direto no token.
 
 ## Estrutura

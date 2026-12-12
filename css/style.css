@@ -125,7 +125,7 @@ h2 { font-size: .98rem; margin: 0 0 .85rem; font-weight: 700; letter-spacing: -.
 .hero-lado span { color: var(--muted); font-size: .8rem; }
 .hero-lado strong { font-size: 1.15rem; }
 .barra-empilhada { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-2); margin: 1.1rem 0 .9rem; gap: 2px; }
-.barra-empilhada span { display: block; min-width: 3px; }
+.barra-empilhada span { display: block; min-width: 6px; } /* parte pequena continua visível */
 .legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; }
 .legenda li { display: flex; align-items: center; gap: .45rem; font-size: .88rem; white-space: nowrap; }
 .legenda li span:nth-child(2) { color: var(--muted); }

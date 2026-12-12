@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212134424';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212134424';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212134424';
-import { lerPlanilha } from './importer.js?v=20261212134424';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212134424';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212134424';
-import { ILUSTRA } from './ilustra.js?v=20261212134424';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212135125';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212135125';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212135125';
+import { lerPlanilha } from './importer.js?v=20261212135125';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212135125';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212135125';
+import { ILUSTRA } from './ilustra.js?v=20261212135125';
 
 const app = document.getElementById('app');
 const S = {
@@ -523,6 +523,120 @@ function destroyCharts() {
   S.charts = [];
 }
 
+/* ===================================================== cores visíveis nos gráficos
+   Toda cor de gráfico precisa aparecer sobre o fundo do quadro (contraste mínimo 3:1,
+   padrão de acessibilidade para gráficos), nos temas claro e escuro. Cores claras demais
+   (ex.: cinza "sem categoria" no tema claro) escurecem; escuras demais clareiam. O tom é mantido. */
+function corRgb(c) {
+  c = String(c || '').trim();
+  let m = c.match(/^#([0-9a-f]{3,8})$/i);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3 || h.length === 4) h = h.split('').map((x) => x + x).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 };
+  }
+  m = c.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/i);
+  if (m) return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : (m[4].endsWith('%') ? parseFloat(m[4]) / 100 : +m[4]) };
+  return null;
+}
+function luminancia({ r, g, b }) {
+  const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+function contraste(a, b) {
+  const [l1, l2] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+const _corCache = new Map();
+/** Devolve a cor ajustada para ter contraste ≥ 3:1 com o fundo do quadro. Cores com transparência
+    (preenchimentos de área) e as cores do próprio fundo (trilho da rosca) ficam como estão. */
+function corVisivel(cor) {
+  if (typeof cor !== 'string') return cor;
+  const fundoTxt = cssVar('--surface'), textoTxt = cssVar('--text');
+  const chave = `${cor}|${fundoTxt}`;
+  if (_corCache.has(chave)) return _corCache.get(chave);
+  let res = cor;
+  const c = corRgb(cor), fundo = corRgb(fundoTxt), texto = corRgb(textoTxt);
+  const trilho = [cssVar('--surface'), cssVar('--surface-2'), cssVar('--border')].includes(cor.trim());
+  if (c && fundo && texto && c.a >= 0.99 && !trilho && contraste(c, fundo) < 3) {
+    let ajustada = c;
+    for (let t = 0.06; t <= 0.9 && contraste(ajustada, fundo) < 3; t += 0.06) {
+      ajustada = { r: c.r + (texto.r - c.r) * t, g: c.g + (texto.g - c.g) * t, b: c.b + (texto.b - c.b) * t };
+    }
+    res = `rgb(${Math.round(ajustada.r)}, ${Math.round(ajustada.g)}, ${Math.round(ajustada.b)})`;
+  }
+  _corCache.set(chave, res);
+  return res;
+}
+const FATIA_MINIMA = 0.025; // 2,5% da rosca: a menor fatia ainda aparece entre as bordas de separação
+const BARRA_MINIMA = 0.025; // 2,5% da maior barra: valor pequeno não vira barra invisível
+/** Troca valores > 0 muito pequenos pelo mínimo visível; guarda os reais em ds._real (para a dica). */
+function minimoVisivel(ds, referencia, fracao) {
+  if (!ds._real || ds._exibido !== ds.data) ds._real = ds.data.slice();
+  const minimo = referencia * fracao;
+  ds.data = ds._real.map((x) => { const n = Number(x); return Number.isFinite(n) && n !== 0 && Math.abs(n) < minimo ? Math.sign(n) * minimo : x; });
+  ds._exibido = ds.data;
+}
+/** Plugin global do Chart.js: aplica corVisivel em todo gráfico e garante fatia mínima nas roscas
+    (o valor desenhado aumenta só na tela; a dica ao passar o mouse mostra o valor real). */
+const pluginCoresVisiveis = {
+  id: 'coresVisiveis',
+  // Dica (tooltip) sempre com o valor real, não o mínimo desenhado. Feito na configuração
+  // original (antes de o Chart.js montar as opções), para não entrar em laço nas atualizações.
+  beforeInit(chart) {
+    const cfg = chart.config.options || (chart.config.options = {});
+    const plugins = cfg.plugins || (cfg.plugins = {});
+    const tt = plugins.tooltip || (plugins.tooltip = {});
+    const cb = tt.callbacks || (tt.callbacks = {});
+    if (cb.label?._real) return;
+    const original = typeof cb.label === 'function' ? cb.label : null;
+    const rosca = ['doughnut', 'pie'].includes(chart.config.type);
+    const horizontal = cfg.indexAxis === 'y';
+    const padrao = (ctx) => `${ctx.dataset.label ? `${ctx.dataset.label}: ` : ''}${ctx.formattedValue}`;
+    cb.label = function (ctx) {
+      const real = ctx.dataset._real?.[ctx.dataIndex];
+      let c = ctx;
+      if (real !== undefined && real !== ctx.raw) {
+        const parsed = rosca ? real : { ...ctx.parsed, [horizontal ? 'x' : 'y']: real };
+        c = { ...ctx, raw: real, parsed, formattedValue: Number(real).toLocaleString('pt-BR') };
+      }
+      return original ? original.call(this, c) : padrao(c);
+    };
+    cb.label._real = true;
+  },
+  beforeUpdate(chart) {
+    const rosca = ['doughnut', 'pie'].includes(chart.config.type);
+    const escalas = Object.values(chart.config.options?.scales || {});
+    const empilhado = escalas.some((e) => e && e.stacked);
+    const ehBarra = (ds) => (ds.type || chart.config.type) === 'bar';
+    // maior barra do gráfico (valores reais), referência para o mínimo visível
+    const maiorBarra = Math.max(0, ...chart.data.datasets.filter(ehBarra)
+      .flatMap((ds) => (ds._real && ds._exibido === ds.data ? ds._real : ds.data).map((x) => Math.abs(Number(x)) || 0)));
+    for (const ds of chart.data.datasets) {
+      for (const k of ['backgroundColor', 'borderColor', 'pointBackgroundColor']) {
+        if (k === 'borderColor' && rosca) continue; // a borda da rosca é a cor do fundo (separação)
+        const v = ds[k];
+        if (Array.isArray(v)) ds[k] = v.map(corVisivel);
+        else if (typeof v === 'string') ds[k] = corVisivel(v);
+      }
+      if (!Array.isArray(ds.data) || ds.data.some((x) => x !== null && typeof x === 'object')) continue;
+      if (rosca) {
+        const base = (ds._real && ds._exibido === ds.data ? ds._real : ds.data);
+        minimoVisivel(ds, base.reduce((a, x) => a + Math.max(0, Number(x) || 0), 0), FATIA_MINIMA);
+      } else if (ehBarra(ds) && !empilhado && maiorBarra > 0) {
+        minimoVisivel(ds, maiorBarra, BARRA_MINIMA);
+      }
+    }
+
+  },
+};
+function prepararGraficos() {
+  if (!window.Chart || window.Chart._coresVisiveis) return;
+  window.Chart.register(pluginCoresVisiveis);
+  window.Chart._coresVisiveis = true;
+}
+
 function cssVar(n) {
   return getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 }
@@ -619,6 +733,7 @@ async function carregar() {
 /* ================================================================ render */
 function render() {
   destroyCharts();
+  prepararGraficos();
   if (!S.user) return renderLogin();
   if (S.autorizado === false) return renderSemAcesso();
   const r = rota();
@@ -1212,7 +1327,7 @@ function renderMes(main, ano, mes) {
         <section class="card">
           <div class="mf-cab"><h2>Divisão da receita</h2></div>
           <div class="barra-empilhada" role="img" aria-label="Divisão da receita">
-            ${partes.map((x) => `<span style="width:${(x.valor / base) * 100}%;background:${x.cor}" title="${esc(x.nome)}: ${fmtBRL(x.valor)}"></span>`).join('')}
+            ${partes.map((x) => `<span style="width:${(x.valor / base) * 100}%;background:${corVisivel(x.cor)}" title="${esc(x.nome)}: ${fmtBRL(x.valor)}"></span>`).join('')}
           </div>
           <p class="sub">${receita > 0
             ? sobra >= 0 ? `${Math.round((sobra / receita) * 100)}% da receita ficou com você.`
@@ -5020,10 +5135,10 @@ function renderAnoResumo(main, ano) {
           <div class="ilustra hero-ilustra">${ILUSTRA.carteira}</div>
         </div>
         <div class="barra-empilhada" role="img" aria-label="Divisão da receita do ano">
-          ${partes.map((x) => `<span style="width:${(x.valor / base) * 100}%;background:${x.cor}" title="${esc(x.nome)}: ${fmtBRL(x.valor)}"></span>`).join('')}
+          ${partes.map((x) => `<span style="width:${(x.valor / base) * 100}%;background:${corVisivel(x.cor)}" title="${esc(x.nome)}: ${fmtBRL(x.valor)}"></span>`).join('')}
         </div>
         <ul class="legenda">
-          ${partes.map((x) => `<li><span class="dot" style="background:${x.cor}"></span><span>${esc(x.nome)}</span><b>${fmtBRL(x.valor)}${pctReceita(x.valor)}</b></li>`).join('')}
+          ${partes.map((x) => `<li><span class="dot" style="background:${corVisivel(x.cor)}"></span><span>${esc(x.nome)}</span><b>${fmtBRL(x.valor)}${pctReceita(x.valor)}</b></li>`).join('')}
         </ul>
       </section>
 
