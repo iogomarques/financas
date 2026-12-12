@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Finanças Marques</title>
   <meta name="description" content="Finanças da família Marques: receitas, despesas, investimentos e saldo mês a mês.">
-  <meta name="theme-color" content="#18181b">
+  <meta name="theme-color" content="#0f0f0d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Finanças Marques">
@@ -15,19 +15,25 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap">
   <!-- Ícones Material Symbols (Google, Apache 2.0): só os usados no site -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400..600,0..1,0&icon_names=account_balance,account_balance_wallet,add,arrow_downward,arrow_upward,attractions,auto_awesome,badge,bolt,build,calendar_month,calendar_view_month,call_made,call_received,category,check,check_circle,checkroom,chevron_left,chevron_right,close,credit_card,currency_exchange,dashboard_customize,directions_car,drag_indicator,edit,error,expand_less,expand_more,family_restroom,flight,help,home,inventory_2,local_gas_station,lock,logout,medical_services,menu,monitoring,more_horiz,north,open_in_new,palette,payments,pets,pie_chart,question_mark,receipt_long,redeem,remove,restart_alt,restaurant,savings,schedule,school,search,sell,settings,shopping_cart,south,space_dashboard,sports_esports,sports_soccer,subscriptions,swap_horiz,sync,swap_vert,trending_up,tune,undo,upload_file,visibility,visibility_off,wifi,work&display=block">
   <script>
-    // Aplica o tema escolhido antes de desenhar (evita piscar)
-    // Padrão: tema claro. 'auto' segue o celular/computador.
-    try { var t = localStorage.getItem('financas-tema') || 'dark'; if (t !== 'auto') document.documentElement.dataset.theme = t; }
-    catch (e) { document.documentElement.dataset.theme = 'light'; }
+    // Aplica o tema antes de desenhar (evita piscar). Padrão: escuro. 'auto' segue o aparelho.
+    (function () {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      function aplicar() {
+        var t = 'dark'; try { t = localStorage.getItem('financas-tema') || 'dark'; } catch (e) {}
+        document.documentElement.dataset.theme = t === 'auto' ? (mq.matches ? 'dark' : 'light') : t;
+      }
+      window.aplicarTema = aplicar; aplicar();
+      mq.addEventListener && mq.addEventListener('change', aplicar);
+    })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=20261212115847">
-  <script src="js/config.js?v=20261212115847"></script>
+  <link rel="stylesheet" href="css/style.css?v=20261212133840">
+  <script src="js/config.js?v=20261212133840"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261212115847"></script>
+  <script type="module" src="js/app.js?v=20261212133840"></script>
 </head>
 <body>
   <div id="app">

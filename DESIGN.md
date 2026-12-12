@@ -1,0 +1,24 @@
+# Finanças Marques — visual (redesign 2026-12)
+
+Direção: **sóbrio, estilo banco**. Uma cor de marca (dourado do logo MQ$), o resto em tons neutros quentes.
+Modo da tela: *Operar* — precisão e contenção, não efeito.
+
+## Tokens (em `css/style.css`, topo)
+- Cores: `--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-2`, `--muted`.
+- Marca: `--accent` (dourado; claro `#8c6512`, escuro `#d6ab4a`), `--accent-2` (hover), `--accent-soft` (fundos).
+- Dinheiro: `--pos` / `--neg` só em **números**, nunca em fundos grandes. Gráficos: `--c-receita`, `--c-despesa`, `--c-saldo`.
+- Forma: `--radius` 14px (cards), `--radius-sm` 10px (botões, campos). Sem pílulas e sem sombras nos cards.
+- Fonte: **Geist** (Google Fonts), números tabulares.
+- Tema: sempre `html[data-theme="light|dark"]`; o "Auto" é resolvido no `index.html` (`window.aplicarTema`).
+
+## Regras
+- Nada de barra colorida de um lado (card, menu ativo, títulos). Use borda inteira, fundo ou ícone.
+- Nada de rótulo em CAIXA ALTA acima de título/valor.
+- Ícones: só Material Symbols Rounded (adicione o nome em `icon_names` no `index.html`). Sem emoji.
+- Ícone de categoria: fundo suave da cor + desenho na cor (`.ic-cat`).
+- Cores em JS (Chart.js): use `cssVar('--token')`, nunca hex fixo.
+- Novas regras visuais vão na camada **REDESIGN 2026-12** no fim do CSS ou direto no token.
+
+## Estrutura
+- Computador: menu lateral → Início, Transações, Contas, Cartões, Classificar · **Relatórios** (Gráficos, Categorias, Calendário, Ano, Todos os anos) · **Sistema** (Ajustes, Ajuda, Sincronizar).
+- Celular: barra inferior com Início, Transações, Cartões, Gráficos e **Mais** (folha com as outras telas e o tema).

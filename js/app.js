@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212115847';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212115847';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212115847';
-import { lerPlanilha } from './importer.js?v=20261212115847';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212115847';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212115847';
-import { ILUSTRA } from './ilustra.js?v=20261212115847';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212133840';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212133840';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212133840';
+import { lerPlanilha } from './importer.js?v=20261212133840';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212133840';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212133840';
+import { ILUSTRA } from './ilustra.js?v=20261212133840';
 
 const app = document.getElementById('app');
 const S = {
@@ -98,7 +98,7 @@ const grande = (v) => fmtBRL(v);
 function temaAtual() { try { return localStorage.getItem('financas-tema') || 'dark'; } catch { return 'dark'; } }
 function definirTema(t) {
   try { localStorage.setItem('financas-tema', t); } catch { /* sem armazenamento */ }
-  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  window.aplicarTema?.();
   render();
 }
 function seletorTema() {
@@ -211,7 +211,7 @@ function sugerirClasse(descricao, tipo, escopoPadrao) {
 }
 /* ------------------------------------------------ parcelas e recorrência */
 const RECORRENCIAS = { fixa: 'Fixa', parcelada: 'Parcelada', variavel: 'Variável' };
-const COR_RECORRENCIA = { fixa: '#818cf8', parcelada: '#f59e0b', variavel: '#2dd4bf' };
+const COR_RECORRENCIA = { fixa: '#8b93a1', parcelada: '#c9962e', variavel: '#5f9e7f' };
 /** "PARC 03/10", "PARCELA 3 DE 10" e, em cartão, "LOJA 03/10" no fim da descrição → { parcela: 3, parcelas: 10 }. */
 function detectarParcela(desc, { cartao = false } = {}) {
   const s = String(desc || '').toUpperCase();
@@ -568,7 +568,7 @@ async function conferirVersao() {
     const aviso = document.createElement('div');
     aviso.className = 'aviso-versao';
     aviso.setAttribute('role', 'status');
-    aviso.innerHTML = `${mi('auto_awesome')}<span>Há uma versão nova do site.</span><button type="button" class="btn primario">Atualizar</button>`;
+    aviso.innerHTML = `${mi('sync')}<span>Há uma versão nova do site.</span><button type="button" class="btn primario">Atualizar</button>`;
     aviso.querySelector('button').addEventListener('click', () => location.reload());
     document.body.appendChild(aviso);
   } catch { /* sem internet: tenta de novo depois */ }
@@ -646,39 +646,60 @@ function shell(r) {
   const email = S.user?.email || '';
   const marca = `<div class="marca"><button type="button" class="menu-alternar" data-a="menu-compacto" aria-label="Recolher ou abrir o menu" title="Recolher menu">${ICON.menu}</button><img src="icons/icon.svg?v=mqs" alt="" width="38" height="38">
     <span>Finanças Marques<small>Modo ${MODOS[modo()].nome.toLowerCase()}</small></span></div>`;
-  // Menu como no Minhas Finanças: o dia a dia em cima, "Analisar" e "Configurar" em grupos
+  // Menu (redesign 2026-12): dia a dia em cima, "Relatórios" no meio, utilidades embaixo.
+  // No celular a barra inferior mostra só 4 telas + "Mais" (folha com o menu inteiro).
+  const badge = pendentes ? `<b class="badge">${pendentes > 99 ? '99+' : pendentes}</b>` : '';
   const menu = controle
-    ? `${item(`#/mes${sufixoMes}`, 'mes', 'Resumo', ICON.mes)}
-        ${item(`#/contas${sufixoMes}`, 'contas', 'Contas', ICON.banco)}
+    ? `${item(`#/mes${sufixoMes}`, 'mes', 'Início', ICON.mes)}
         ${item(`#/lancamentos${sufixoMes}`, 'lancamentos', 'Transações', ICON.lista)}
-        ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões<span class="so-desktop-inline"> de crédito</span>', ICON.cartao)}
-        ${item(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, pendentes ? `<b class="badge">${pendentes > 99 ? '99+' : pendentes}</b>` : '')}
-        <span class="nav-titulo nav-sep">Analisar</span>
+        ${item(`#/contas${sufixoMes}`, 'contas', 'Contas', ICON.banco, '', 'so-desktop')}
+        ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões', ICON.cartao)}
+        ${item(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, badge, 'so-desktop')}
+        <span class="nav-titulo nav-sep">Relatórios</span>
         ${item(`#/graficos${sufixoMes}`, 'graficos', 'Gráficos', ICON.grafico)}
         ${item(`#/categorias${sufixoMes}`, 'categorias', 'Categorias', ICON.categorias, '', 'so-desktop')}
         ${item(`#/calendario${sufixoMes}`, 'calendario', 'Calendário', ICON.calendario, '', 'so-desktop')}
         ${item(`#/ano/${ano}`, 'ano', 'Ano', ICON.ano, '', 'so-desktop')}
         ${item('#/geral', 'geral', 'Todos os anos', ICON.geral, '', 'so-desktop')}
-        <span class="nav-titulo nav-sep">Configurar</span>
-        ${item('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes)}
+        <span class="nav-titulo nav-sep so-desktop">Sistema</span>
+        ${item('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes, '', 'so-desktop')}
         ${item('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda, '', 'so-desktop')}
         <button type="button" class="nav-botao so-desktop" data-a="sincronizar">${mi('sync')}<span>Sincronizar</span></button>`
     : `${item(`#/mes${sufixoMes}`, 'mes', 'Visão do mês', ICON.mes)}
-        ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões<span class="so-desktop-inline"> de crédito</span>', ICON.cartao)}
-        <span class="nav-titulo nav-sep">Analisar</span>
+        ${item(`#/cartoes${sufixoMes}`, 'cartoes', 'Cartões', ICON.cartao)}
+        <span class="nav-titulo nav-sep">Relatórios</span>
         ${item(`#/graficos${sufixoMes}`, 'graficos', 'Gráficos', ICON.grafico)}
         ${item(`#/ano/${ano}`, 'ano', 'Ano', ICON.ano)}
-        ${item('#/geral', 'geral', 'Todos os anos', ICON.geral)}
-        <span class="nav-titulo nav-sep">Configurar</span>
-        ${item('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes)}
+        ${item('#/geral', 'geral', 'Todos os anos', ICON.geral, '', 'so-desktop')}
+        <span class="nav-titulo nav-sep so-desktop">Sistema</span>
+        ${item('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes, '', 'so-desktop')}
         ${item('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda, '', 'so-desktop')}`;
+  // Folha "Mais" do celular: todas as telas, em lista, com o tema
+  const link = (href, view, label, icon, extra = '') =>
+    `<a href="${href}" class="${r.view === view ? 'ativo' : ''}">${icon}<span>${label}</span>${extra}</a>`;
+  const maisLinks = controle
+    ? [link(`#/contas${sufixoMes}`, 'contas', 'Contas', ICON.banco), link(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, badge),
+      link(`#/categorias${sufixoMes}`, 'categorias', 'Categorias', ICON.categorias), link(`#/calendario${sufixoMes}`, 'calendario', 'Calendário', ICON.calendario),
+      link(`#/ano/${ano}`, 'ano', 'Ano', ICON.ano), link('#/geral', 'geral', 'Todos os anos', ICON.geral),
+      link('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes), link('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda)]
+    : [link('#/geral', 'geral', 'Todos os anos', ICON.geral), link('#/ajustes', 'ajustes', 'Ajustes', ICON.ajustes), link('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda)];
+  const maisAtivo = !['mes', 'lancamentos', 'cartoes', 'graficos'].concat(controle ? [] : ['ano']).includes(r.view);
+  const mais = `<button type="button" class="nav-mais so-celular ${maisAtivo ? 'ativo' : ''}" data-a="menu-mais" aria-expanded="false" aria-controls="folha-mais">${mi('menu')}<span>Mais</span>${controle && pendentes ? '<i class="ponto" aria-hidden="true"></i>' : ''}</button>`;
+  const folha = `<div class="folha-mais" id="folha-mais" hidden>
+      <div class="folha-fundo" data-a="fechar-mais"></div>
+      <div class="folha-corpo" role="dialog" aria-modal="true" aria-label="Mais opções">
+        <div class="folha-alca" aria-hidden="true"></div>
+        <nav class="folha-lista" aria-label="Outras telas">${maisLinks.join('')}</nav>
+        ${seletorTema()}
+      </div>
+    </div>`;
   let compacto = false;
   try { compacto = localStorage.getItem('financas-menu') === 'compacto'; } catch { /* sem armazenamento */ }
   return `
   <div class="layout ${compacto ? 'compacto' : ''}">
     <aside class="lateral">
       ${marca}
-      <nav class="nav" aria-label="Menu">${menu}</nav>
+      <nav class="nav" aria-label="Menu">${menu}${mais}</nav>
       ${seletorTema()}
       <div class="contas-ancora">
         <button type="button" class="lateral-pe" data-a="contas-menu" aria-haspopup="true" aria-expanded="false" title="Trocar de conta">
@@ -701,6 +722,7 @@ function shell(r) {
       ${S.store.mode === 'local' ? '<div class="aviso">Modo local: os dados ficam só neste navegador.</div>' : ''}
       <main></main>
     </div>
+    ${folha}
   </div>`;
 }
 
@@ -817,6 +839,17 @@ function bindShell(r) {
     p.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharMenusConta(); });
     bindContas(p);
   });
+  // Folha "Mais" (celular)
+  const folhaMais = app.querySelector('.folha-mais');
+  const botaoMais = app.querySelector('[data-a="menu-mais"]');
+  const fecharMais = () => { if (!folhaMais || folhaMais.hidden) return; folhaMais.hidden = true; botaoMais?.setAttribute('aria-expanded', 'false'); botaoMais?.focus(); };
+  botaoMais?.addEventListener('click', () => {
+    if (!folhaMais.hidden) return fecharMais();
+    folhaMais.hidden = false; botaoMais.setAttribute('aria-expanded', 'true');
+    folhaMais.querySelector('a, button')?.focus();
+  });
+  folhaMais?.querySelector('[data-a="fechar-mais"]')?.addEventListener('click', fecharMais);
+  folhaMais?.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharMais(); });
   // Recolher / abrir o menu lateral (fica lembrado neste navegador)
   app.querySelector('.lateral [data-a="menu-compacto"]')?.addEventListener('click', () => {
     const lay = app.querySelector('.layout');
@@ -1501,8 +1534,8 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
         scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted'), maxRotation: 0, autoSkip: true } }, y: { grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--muted'), callback: (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('pt-BR')} mil` : v) } } },
       },
     }));
-    linha('g-ext-ent', ent, '#34d399', 'Entradas');
-    linha('g-ext-sai', sai, '#f87171', 'Saídas');
+    linha('g-ext-ent', ent, cssVar('--pos'), 'Entradas');
+    linha('g-ext-sai', sai, cssVar('--neg'), 'Saídas');
   }
 }
 
@@ -1512,7 +1545,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
 const TIPOS_CAL = {
   receita: { nome: 'Receitas', cor: '#10b981' },
   conta: { nome: 'Despesas na conta', cor: '#ef4444' },
-  cartao: { nome: 'Compras no cartão', cor: '#3b82f6' },
+  cartao: { nome: 'Compras no cartão', cor: '#7f93bd' },
   transf: { nome: 'Transferências', cor: '#f59e0b' },
 };
 /** Valor curto para caber no quadradinho do dia: 18.000 / 320,50 */
@@ -1598,10 +1631,10 @@ function renderCalendario(main, ano, mes) {
     ${cabecalhoMes(ano, mes, '#/calendario', `
       <label class="check-linha alternar"><input type="checkbox" data-a="agrupar" ${agrupar ? 'checked' : ''}> Agrupar por dia</label>`)}
     <section class="kpis-linha">
-      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--neg)">↑</span><div><small>Dia que mais gastou</small><strong>${diaTop ? `${fmtDia(diaTop[0])} · ${fmtBRL(diaTop[1])}` : '—'}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--pos)">✓</span><div><small>Dias sem gastos</small><strong>${diasSemGasto} de ${hojeOuFim}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:#f59e0b">≈</span><div><small>Média por dia</small><strong>${fmtBRL(hojeOuFim ? totalGasto / hojeOuFim : 0)}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:#818cf8">★</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)}</small>` : ''}</div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" >${mi('trending_up')}</span><div><small>Dia que mais gastou</small><strong>${diaTop ? `${fmtDia(diaTop[0])} · ${fmtBRL(diaTop[1])}` : '—'}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" >${mi('check_circle')}</span><div><small>Dias sem gastos</small><strong>${diasSemGasto} de ${hojeOuFim}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" >${mi('calendar_month')}</span><div><small>Média por dia</small><strong>${fmtBRL(hojeOuFim ? totalGasto / hojeOuFim : 0)}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" >${mi('receipt_long')}</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)}</small>` : ''}</div></div>
     </section>
     <div class="cal-legenda">${Object.values(TIPOS_CAL).map((t) => `<span><i style="background:${t.cor}"></i>${t.nome}</span>`).join('')}
       <span>⏰ vencimento · 🔒 fechamento da fatura</span></div>
@@ -2755,7 +2788,7 @@ function renderResumo(main, ano, mes) {
       labels: dias.map(fmtDia),
       datasets: [
         { type: 'bar', label: 'Gasto no dia', data: dias.map(gastoDia), backgroundColor: cssVar('--c-despesa'), borderRadius: 6, maxBarThickness: 22, yAxisID: 'y' },
-        { type: 'line', label: 'Acumulado no mês', data: dias.map(acumulado), borderColor: '#60a5fa', backgroundColor: '#60a5fa', borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
+        { type: 'line', label: 'Acumulado no mês', data: dias.map(acumulado), borderColor: cssVar('--accent'), backgroundColor: cssVar('--accent'), borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
       ],
     },
     options: {
@@ -2764,7 +2797,7 @@ function renderResumo(main, ano, mes) {
       scales: {
         x: { grid: { display: false }, ticks: { color: muted } },
         y: { position: 'left', grid: { color: borda }, border: { display: false }, ticks: { color: cssVar('--c-despesa'), callback: (v) => `R$ ${v.toLocaleString('pt-BR')}` } },
-        y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', maxTicksLimit: 5, callback: (v) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${v}`) } },
+        y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: cssVar('--accent'), maxTicksLimit: 5, callback: (v) => (v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${v}`) } },
       },
     },
   }));
@@ -3421,7 +3454,7 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
     corpo = `<section class="card mf-tabela-card">
       <div class="tabela-wrap"><table class="tabela mf-tabela">
         <thead><tr><th>Nome</th><th class="num">Contas</th><th class="num">Saldo</th></tr></thead>
-        <tbody>${grupos.map((g) => `<tr><td><span class="conta-nome"><span class="ic-cat" style="--cor:#60a5fa">${ICON.banco}</span><span>${esc(g.nome)}<small>${g.contas.map((c) => esc(c.nome)).join(', ')}</small></span></span></td>
+        <tbody>${grupos.map((g) => `<tr><td><span class="conta-nome"><span class="ic-cat" style="--cor:var(--accent)">${ICON.banco}</span><span>${esc(g.nome)}<small>${g.contas.map((c) => esc(c.nome)).join(', ')}</small></span></span></td>
           <td class="num">${g.contas.length}</td><td class="num"><b>${fmtBRL(g.contas.reduce((s, c) => s + saldo(c), 0))}</b></td></tr>`).join('')}</tbody>
       </table></div>
       ${!grupos.length ? `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma conta cadastrada.</span></div>` : ''}
@@ -3534,7 +3567,7 @@ function abrirDetalhesCategoria(c, ano, mes) {
       const rot = Array.from({ length: 6 }, (_, i) => { const d = new Date(ano, mes - 6 + i, 1); return `${MESES_CURTO[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`; });
       grafico = new Chart(dlg.querySelector('#g-det-cat'), {
         type: 'bar',
-        data: { labels: rot, datasets: [{ data: seis, backgroundColor: c.cor || '#60a5fa', borderRadius: 999, borderSkipped: false, maxBarThickness: 18 }] },
+        data: { labels: rot, datasets: [{ data: seis, backgroundColor: c.cor || cssVar('--accent'), borderRadius: 999, borderSkipped: false, maxBarThickness: 18 }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (x) => fmtBRL(x.parsed.y) } } },
           scales: { x: { grid: { display: false }, ticks: { color: cssVar('--muted') } }, y: { grid: { color: cssVar('--border') }, border: { display: false }, ticks: { color: cssVar('--muted') } } } },
       });
@@ -3684,7 +3717,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
   const listaLado = (itens, total) => `<div class="mf-lado-lista">${itens.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}%</small></div>`).join('')}</div>`;
   const doisLados = (ls) => {
     const cartao = soma(ls.filter((l) => contaPorId(l.categoria_id)?.tipo === 'credito'));
-    return [{ nome: 'Cartões', cor: '#60a5fa', v: cartao }, { nome: 'Conta / débito', cor: '#2dd4bf', v: soma(ls) - cartao }].filter((x) => x.v > 0);
+    return [{ nome: 'Cartões', cor: cssVar('--accent'), v: cartao }, { nome: 'Conta / débito', cor: cssVar('--muted'), v: soma(ls) - cartao }].filter((x) => x.v > 0);
   };
 
   // abas Despesas e Receitas
@@ -3800,10 +3833,10 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
     novo('g-7d', {
       data: { labels: dias.map(fmtDia), datasets: [
         { type: 'bar', label: 'No dia', data: dias.map(noDia), backgroundColor: cor, borderRadius: 6, maxBarThickness: 22, yAxisID: 'y' },
-        { type: 'line', label: 'Acumulado', data: dias.map(acum), borderColor: '#60a5fa', backgroundColor: '#60a5fa', borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
+        { type: 'line', label: 'Acumulado', data: dias.map(acum), borderColor: cssVar('--accent'), backgroundColor: cssVar('--accent'), borderWidth: 2, pointRadius: 3, tension: 0.35, yAxisID: 'y2' },
       ] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: tip },
-        scales: { x: eixoX, y: { ...eixoY, position: 'left' }, y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: '#60a5fa', maxTicksLimit: 5, callback: curto } } } },
+        scales: { x: eixoX, y: { ...eixoY, position: 'left' }, y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: cssVar('--accent'), maxTicksLimit: 5, callback: curto } } } },
     });
     novo('g-12m', {
       type: 'bar',
@@ -3814,7 +3847,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
   } else {
     novo('g-saude', {
       type: 'radar',
-      data: { labels: saude.dims.map((d) => d.nome), datasets: [{ label: 'Nota', data: saude.dims.map((d) => d.nota), borderColor: '#60a5fa', backgroundColor: 'rgba(96,165,250,.25)', pointBackgroundColor: '#60a5fa', borderWidth: 2 }] },
+      data: { labels: saude.dims.map((d) => d.nome), datasets: [{ label: 'Nota', data: saude.dims.map((d) => d.nota), borderColor: cssVar('--accent'), backgroundColor: cssVar('--accent-soft'), pointBackgroundColor: cssVar('--accent'), borderWidth: 2 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.label}: ${c.parsed.r} de 100` } } },
         scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: borda }, angleLines: { color: borda }, pointLabels: { color: muted, font: { size: 12 } } } } },
     });
@@ -3822,7 +3855,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
       type: 'bar',
       data: { labels: ['Entradas', 'Saídas', 'Saldo no fim'], datasets: [
         { label: 'Saldo inicial', data: [sIni, 0, 0], backgroundColor: '#2dd4bf77', borderRadius: 6, stack: 's' },
-        { label: 'Valor', data: [totRec, totDesp, sFim], backgroundColor: ['#34d399', '#f87171', '#60a5fa'], borderRadius: 6, stack: 's' },
+        { label: 'Valor', data: [totRec, totDesp, sFim], backgroundColor: [cssVar('--c-receita'), cssVar('--c-despesa'), cssVar('--accent')], borderRadius: 6, stack: 's' },
       ] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tip }, scales: { x: { ...eixoX, stacked: true }, y: { ...eixoY, stacked: true } } },
     });
@@ -6044,7 +6077,7 @@ const ICON = {
   lapis: mi('edit'),
   pontos: mi('more_horiz'),
   busca: mi('search'),
-  brilho: mi('auto_awesome'),
+  brilho: mi('search'),
   ajustar: mi('tune'),
   cima: mi('arrow_upward'),
   baixo: mi('arrow_downward'),

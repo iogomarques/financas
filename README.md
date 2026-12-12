@@ -29,6 +29,7 @@ organização 15% / 6× / 70%).
 | `js/store.js` | Leitura/gravação (Supabase ou local) |
 | `js/importer.js` | Importa o `.xlsx` direto no navegador |
 | `supabase/schema.sql` | Tabelas e regras de segurança do banco |
+| `DESIGN.md` | Regras do visual (cores, fonte, menu) para manter o padrão |
 
 ## Publicar (passo a passo)
 
@@ -79,6 +80,7 @@ Cada mudança grande de visual ganha uma marcação no GitHub antes de começar:
 - `backup-antes-cartoes-2026-11-17` — antes da fatura/limite dos cartões, categorias de receita e subcategorias
 - `backup-antes-graficos-2026-11-17` — antes da página de Gráficos
 - `backup-antes-visual-mf-2026-11-17` — antes do visual inspirado no Minhas Finanças, das páginas de cartão/conta e das parcelas
+- `backup-antes-redesign-2026-12-12` — antes do redesign sóbrio (dourado, fonte Geist, menu com Relatórios e "Mais" no celular; ver `DESIGN.md`)
 
 Para voltar: `git checkout backup-visual-2026-11-17 -- css js index.html`, rodar `sh versao.sh`, fazer commit e `git push`.
 (O banco de dados não precisa mudar: as colunas novas são ignoradas pelo visual antigo.)
