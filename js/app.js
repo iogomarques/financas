@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212113216';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212113216';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212113216';
-import { lerPlanilha } from './importer.js?v=20261212113216';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212113216';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212113216';
-import { ILUSTRA } from './ilustra.js?v=20261212113216';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212115055';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212115055';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212115055';
+import { lerPlanilha } from './importer.js?v=20261212115055';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212115055';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212115055';
+import { ILUSTRA } from './ilustra.js?v=20261212115055';
 
 const app = document.getElementById('app');
 const S = {
@@ -973,6 +973,36 @@ function delta(v, ref, rotulo, menorMelhor = false) {
   return `<span class="delta ${bom ? 'pos' : 'neg'}">${p > 0 ? '↑' : '↓'} ${Math.round(Math.abs(p) * 100)}% ${rotulo}</span>`;
 }
 
+/* Ganhos com o dinheiro: tudo o que entrou por guardar ou gastar dinheiro (rendimento, cashback,
+   outras rendas e os tipos criados pela pessoa). Nada disso entra na receita. */
+function tiposGanho() {
+  return [
+    { nome: 'Rendimento dos investimentos', v: (l) => l.rendimento },
+    { nome: 'Cashback', v: (l) => l.cashback },
+    { nome: 'Outras rendas', v: (l) => l.outrasRendas },
+    ...tiposRenda().map((t) => ({ nome: t.nome, v: (l) => l.rendas?.[t.id] ?? null })),
+  ];
+}
+/** Quadro com cada tipo: no mês (se `l`), no ano e a média por mês; e o total de todos. */
+function blocoGanhos(linhasAno, ano, l = null) {
+  const tipos = tiposGanho();
+  const somaAno = (t) => linhasAno.reduce((s, x) => s + (t.v(x) ?? 0), 0);
+  const mesesCom = (t) => linhasAno.filter((x) => (t.v(x) ?? null) !== null).length;
+  const linhas = tipos.map((t) => ({ t, mes: l ? t.v(l) : null, ano: somaAno(t), media: mesesCom(t) ? somaAno(t) / mesesCom(t) : null }))
+    .filter((x) => x.ano || x.mes || tipos.indexOf(x.t) < 2);
+  const totMes = l ? tipos.reduce((s, t) => s + (t.v(l) ?? 0), 0) : null;
+  const totAno = tipos.reduce((s, t) => s + somaAno(t), 0);
+  return `<section class="card ganhos">
+    <div class="mf-cab"><div><h2>Ganhos com o dinheiro</h2><p class="sub">Rendimento, cashback e outras rendas. Não entram na receita.</p></div>
+      <a class="mf-cab-ic" href="#/ajustes" title="Criar tipo de rendimento" aria-label="Criar tipo de rendimento">${ICON.mais}</a></div>
+    <div class="tabela-wrap"><table class="tabela tabela-leve ganhos-tab">
+      <thead><tr><th>Tipo</th>${l ? `<th class="num">${MESES_CURTO[l.mes - 1]}</th>` : ''}<th class="num">${ano}</th><th class="num">Média/mês</th></tr></thead>
+      <tbody>${linhas.map((x) => `<tr><th>${esc(x.t.nome)}</th>${l ? `<td class="num">${fmtBRL(x.mes ?? 0)}</td>` : ''}<td class="num">${fmtBRL(x.ano)}</td><td class="num sub">${x.media === null ? '—' : fmtBRL(x.media)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th>Total</th>${l ? `<td class="num pos">${fmtBRL(totMes)}</td>` : ''}<td class="num pos">${fmtBRL(totAno)}</td><td></td></tr></tfoot>
+    </table></div>
+  </section>`;
+}
+
 function renderMes(main, ano, mes) {
   const c = cats();
   const map = indexMeses(efetivos());
@@ -1113,13 +1143,10 @@ function renderMes(main, ano, mes) {
             </dl>
             <div class="mf-uso"><span style="width:${pctMeta}%"></span></div>
             <dl class="lista">
-              <div><dt>Rendimento dos investimentos</dt><dd>${fmtBRL(l.rendimento)}</dd></div>
-              ${l.cashback !== null ? `<div><dt>Cashback</dt><dd>${fmtBRL(l.cashback)}</dd></div>` : ''}
-              ${l.outrasRendas !== null ? `<div><dt>Outras rendas</dt><dd>${fmtBRL(l.outrasRendas)}</dd></div>` : ''}
-              ${tiposRenda().filter((t) => l.rendas?.[t.id] !== null && l.rendas?.[t.id] !== undefined).map((t) => `<div><dt>${esc(t.nome)}</dt><dd>${fmtBRL(l.rendas[t.id])}</dd></div>`).join('')}
               <div><dt>Total investido em ${ano}</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
             </dl>
           </section>
+          ${blocoGanhos(linhasDoAno(ano, map, c), ano, l)}
           <section class="card">
             <div class="mf-cab"><h2>Comparado à média de ${ano}</h2></div>
             <dl class="lista">
@@ -4950,6 +4977,8 @@ function renderAnoResumo(main, ano) {
           ${partes.map((x) => `<li><span class="dot" style="background:${x.cor}"></span><span>${esc(x.nome)}</span><b>${fmtBRL(x.valor)}${pctReceita(x.valor)}</b></li>`).join('')}
         </ul>
       </section>
+
+      ${blocoGanhos(linhas, ano)}
 
       <section class="card">
         ${tituloCard('Médias por mês', 'Contam só os meses lançados.', 'calendario')}

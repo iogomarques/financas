@@ -1966,3 +1966,7 @@ dialog.mf-modelo-dlg { width: min(620px, calc(100vw - 24px)); }
 .tipos-renda li input { flex: 1; }
 button.link-peq { border: 0; background: transparent; padding: .3rem 0; color: var(--accent); font: inherit; font-size: .88rem; cursor: pointer; text-align: start; }
 button.link-peq:hover { text-decoration: underline; }
+.ganhos-tab th, .ganhos-tab td { padding-block: .55rem; }
+.ganhos-tab .num { text-align: end; white-space: nowrap; }
+.ganhos-tab td.num.sub { color: var(--muted); }
+.ganhos-tab tfoot th, .ganhos-tab tfoot td { font-weight: 700; }
