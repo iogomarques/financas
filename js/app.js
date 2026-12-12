@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212135125';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212135125';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212135125';
-import { lerPlanilha } from './importer.js?v=20261212135125';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212135125';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212135125';
-import { ILUSTRA } from './ilustra.js?v=20261212135125';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212140420';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212140420';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212140420';
+import { lerPlanilha } from './importer.js?v=20261212140420';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212140420';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212140420';
+import { ILUSTRA } from './ilustra.js?v=20261212140420';
 
 const app = document.getElementById('app');
 const S = {
@@ -211,7 +211,7 @@ function sugerirClasse(descricao, tipo, escopoPadrao) {
 }
 /* ------------------------------------------------ parcelas e recorrência */
 const RECORRENCIAS = { fixa: 'Fixa', parcelada: 'Parcelada', variavel: 'Variável' };
-const COR_RECORRENCIA = { fixa: '#8b93a1', parcelada: '#c9962e', variavel: '#5f9e7f' };
+const COR_RECORRENCIA = { fixa: '#6366f1', parcelada: '#f59e0b', variavel: '#14b8a6' };
 /** "PARC 03/10", "PARCELA 3 DE 10" e, em cartão, "LOJA 03/10" no fim da descrição → { parcela: 3, parcelas: 10 }. */
 function detectarParcela(desc, { cartao = false } = {}) {
   const s = String(desc || '').toUpperCase();
@@ -524,9 +524,9 @@ function destroyCharts() {
 }
 
 /* ===================================================== cores visíveis nos gráficos
-   Toda cor de gráfico precisa aparecer sobre o fundo do quadro (contraste mínimo 3:1,
-   padrão de acessibilidade para gráficos), nos temas claro e escuro. Cores claras demais
-   (ex.: cinza "sem categoria" no tema claro) escurecem; escuras demais clareiam. O tom é mantido. */
+   Site colorido: as cores vivas das categorias ficam como são. Só a cor que quase some no fundo
+   (contraste < 1,5:1, ex.: branco/cinza-claro no tema claro) é puxada até aparecer.
+   E numa mesma pizza/ranking, cores iguais ou muito parecidas ganham cores diferentes. */
 function corRgb(c) {
   c = String(c || '').trim();
   let m = c.match(/^#([0-9a-f]{3,8})$/i);
@@ -549,7 +549,7 @@ function contraste(a, b) {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 const _corCache = new Map();
-/** Devolve a cor ajustada para ter contraste ≥ 3:1 com o fundo do quadro. Cores com transparência
+/** Devolve a cor ajustada só quando ela quase some no fundo (ex.: branco no tema claro). Cores com transparência
     (preenchimentos de área) e as cores do próprio fundo (trilho da rosca) ficam como estão. */
 function corVisivel(cor) {
   if (typeof cor !== 'string') return cor;
@@ -559,15 +559,41 @@ function corVisivel(cor) {
   let res = cor;
   const c = corRgb(cor), fundo = corRgb(fundoTxt), texto = corRgb(textoTxt);
   const trilho = [cssVar('--surface'), cssVar('--surface-2'), cssVar('--border')].includes(cor.trim());
-  if (c && fundo && texto && c.a >= 0.99 && !trilho && contraste(c, fundo) < 3) {
+  if (c && fundo && texto && c.a >= 0.99 && !trilho && contraste(c, fundo) < 1.5) {
     let ajustada = c;
-    for (let t = 0.06; t <= 0.9 && contraste(ajustada, fundo) < 3; t += 0.06) {
+    for (let t = 0.05; t <= 0.9 && contraste(ajustada, fundo) < 1.9; t += 0.05) {
       ajustada = { r: c.r + (texto.r - c.r) * t, g: c.g + (texto.g - c.g) * t, b: c.b + (texto.b - c.b) * t };
     }
     res = `rgb(${Math.round(ajustada.r)}, ${Math.round(ajustada.g)}, ${Math.round(ajustada.b)})`;
   }
   _corCache.set(chave, res);
   return res;
+}
+const CORES_VIVAS = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#6366f1', '#14b8a6', '#eab308', '#d946ef', '#0ea5e9', '#65a30d', '#e11d48'];
+/** Distância entre duas cores (fórmula "redmean": perto do que o olho percebe). */
+function distanciaCor(a, b) {
+  const rm = (a.r + b.r) / 2, dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+  return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
+}
+/** Lista de cores sem repetição visual: a cor igual/parecida com uma anterior troca pela próxima cor viva livre. */
+function coresDistintas(cores) {
+  const usadas = [];
+  return cores.map((cor) => {
+    const c = corRgb(cor);
+    if (!c) return cor;
+    const perto = (x) => usadas.some((u) => distanciaCor(u, x) < 90);
+    if (perto(c)) {
+      const livre = CORES_VIVAS.find((v) => !perto(corRgb(v)));
+      if (livre) { usadas.push(corRgb(livre)); return livre; }
+    }
+    usadas.push(c);
+    return cor;
+  });
+}
+/** Aplica coresDistintas numa lista de fatias {cor} (gráfico e legenda usam a mesma cor). */
+function distinguir(lista) {
+  const cores = coresDistintas(lista.map((x) => corVisivel(x.cor)));
+  return lista.map((x, i) => (cores[i] === x.cor ? x : { ...x, cor: cores[i] }));
 }
 const FATIA_MINIMA = 0.025; // 2,5% da rosca: a menor fatia ainda aparece entre as bordas de separação
 const BARRA_MINIMA = 0.025; // 2,5% da maior barra: valor pequeno não vira barra invisível
@@ -617,7 +643,7 @@ const pluginCoresVisiveis = {
       for (const k of ['backgroundColor', 'borderColor', 'pointBackgroundColor']) {
         if (k === 'borderColor' && rosca) continue; // a borda da rosca é a cor do fundo (separação)
         const v = ds[k];
-        if (Array.isArray(v)) ds[k] = v.map(corVisivel);
+        if (Array.isArray(v)) ds[k] = k === 'backgroundColor' ? coresDistintas(v.map(corVisivel)) : v.map(corVisivel);
         else if (typeof v === 'string') ds[k] = corVisivel(v);
       }
       if (!Array.isArray(ds.data) || ds.data.some((x) => x !== null && typeof x === 'object')) continue;
@@ -754,9 +780,14 @@ function render() {
   bindShell(r);
 }
 
+/** Cor de cada tela no menu (site colorido): o ícone leva a cor; a tela aberta ganha o fundo dela. */
+const TOM_MENU = { mes: 'azul', lancamentos: 'verde', contas: 'ciano', cartoes: 'roxo', classificar: 'laranja', graficos: 'rosa',
+  categorias: 'amarelo', calendario: 'vermelho', ano: 'azul', geral: 'verde', ajustes: 'cinza', ajuda: 'ciano' };
+
 function shell(r) {
+  const tom = (view) => `style="--tom:var(--cor-${TOM_MENU[view] || 'azul'})"`;
   const item = (href, view, label, icon, extra = '', classe = '') =>
-    `<a href="${href}" class="${r.view === view ? 'ativo' : ''} ${classe}" ${r.view === view ? 'aria-current="page"' : ''}>${icon}<span>${label}</span>${extra}</a>`;
+    `<a href="${href}" class="${r.view === view ? 'ativo' : ''} ${classe}" ${tom(view)} ${r.view === view ? 'aria-current="page"' : ''}>${icon}<span>${label}</span>${extra}</a>`;
   const ano = r.ano || anoAtual();
   // Telas por mês mantêm o mês aberto ao trocar de tela
   const sufixoMes = r.ano && r.mes ? `/${r.ano}/${r.mes}` : '';
@@ -796,7 +827,7 @@ function shell(r) {
         ${item('#/ajuda', 'ajuda', 'Ajuda', ICON.ajuda, '', 'so-desktop')}`;
   // Folha "Mais" do celular: todas as telas, em lista, com o tema
   const link = (href, view, label, icon, extra = '') =>
-    `<a href="${href}" class="${r.view === view ? 'ativo' : ''}">${icon}<span>${label}</span>${extra}</a>`;
+    `<a href="${href}" class="${r.view === view ? 'ativo' : ''}" ${tom(view)}>${icon}<span>${label}</span>${extra}</a>`;
   const maisLinks = controle
     ? [link(`#/contas${sufixoMes}`, 'contas', 'Contas', ICON.banco), link(`#/classificar${sufixoMes}`, 'classificar', 'Classificar', ICON.classificar, badge),
       link(`#/categorias${sufixoMes}`, 'categorias', 'Categorias', ICON.categorias), link(`#/calendario${sufixoMes}`, 'calendario', 'Calendário', ICON.calendario),
@@ -1111,7 +1142,7 @@ function traduzErro(m) {
 /* ========================================================== visão geral */
 /* ================================================================ mês */
 // Cores das categorias (mesma ordem das categorias do usuário)
-const PALETA = ['#2a9d8f', '#e76f51', '#457b9d', '#e9a23b', '#8d6cab', '#c05780', '#6a994e', '#5c7c8a'];
+const PALETA = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#84cc16'];
 /** Cor de um cartão/conta nos gráficos e bolinhas: a do modelo escolhido (sempre visível no claro e no escuro); sem modelo, uma da paleta. */
 const corCat = (cat) => (cat?.estilo && ESTILOS[cat.estilo]?.cor) || PALETA[Math.max(0, cats().findIndex((c) => c.id === cat.id)) % PALETA.length];
 const anterior = (ano, mes) => (mes === 1 ? { ano: ano - 1, mes: 12 } : { ano, mes: mes - 1 });
@@ -1665,7 +1696,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
 const TIPOS_CAL = {
   receita: { nome: 'Receitas', cor: '#10b981' },
   conta: { nome: 'Despesas na conta', cor: '#ef4444' },
-  cartao: { nome: 'Compras no cartão', cor: '#7f93bd' },
+  cartao: { nome: 'Compras no cartão', cor: '#3b82f6' },
   transf: { nome: 'Transferências', cor: '#f59e0b' },
 };
 /** Valor curto para caber no quadradinho do dia: 18.000 / 320,50 */
@@ -1751,10 +1782,10 @@ function renderCalendario(main, ano, mes) {
     ${cabecalhoMes(ano, mes, '#/calendario', `
       <label class="check-linha alternar"><input type="checkbox" data-a="agrupar" ${agrupar ? 'checked' : ''}> Agrupar por dia</label>`)}
     <section class="kpis-linha">
-      <div class="kpi-pill card"><span class="kpi-ic" >${mi('trending_up')}</span><div><small>Dia que mais gastou</small><strong>${diaTop ? `${fmtDia(diaTop[0])} · ${fmtBRL(diaTop[1])}` : '—'}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" >${mi('check_circle')}</span><div><small>Dias sem gastos</small><strong>${diasSemGasto} de ${hojeOuFim}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" >${mi('calendar_month')}</span><div><small>Média por dia</small><strong>${fmtBRL(hojeOuFim ? totalGasto / hojeOuFim : 0)}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" >${mi('receipt_long')}</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)}</small>` : ''}</div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-vermelho)">${mi('trending_up')}</span><div><small>Dia que mais gastou</small><strong>${diaTop ? `${fmtDia(diaTop[0])} · ${fmtBRL(diaTop[1])}` : '—'}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-verde)">${mi('check_circle')}</span><div><small>Dias sem gastos</small><strong>${diasSemGasto} de ${hojeOuFim}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-amarelo)">${mi('calendar_month')}</span><div><small>Média por dia</small><strong>${fmtBRL(hojeOuFim ? totalGasto / hojeOuFim : 0)}</strong></div></div>
+      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-roxo)">${mi('receipt_long')}</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)}</small>` : ''}</div></div>
     </section>
     <div class="cal-legenda">${Object.values(TIPOS_CAL).map((t) => `<span><i style="background:${t.cor}"></i>${t.nome}</span>`).join('')}
       <span>⏰ vencimento · 🔒 fechamento da fatura</span></div>
@@ -2791,7 +2822,7 @@ function renderResumo(main, ano, mes) {
     return `<section class="card mf-rosca-card">
       <div class="mf-cab"><h2>${titulo}</h2><a class="mf-cab-ic" href="${link}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a></div>
       ${fatias.length ? `<div class="rosca mf-rosca"><canvas id="${id}"></canvas><div class="rosca-centro"><strong>${fmtBRL(total)}</strong><span>Total</span></div></div>
-        <ul class="mf-leg-cat">${fatias.slice(0, 6).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini')}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`
+        <ul class="mf-leg-cat">${fatias.slice(0, 6).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini', f.cor)}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`
         : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${vazio}</span></div>`}
     </section>`;
   };
@@ -2810,7 +2841,7 @@ function renderResumo(main, ano, mes) {
       <div class="mf-cab"><h2>${titulo}</h2><div class="mf-cab-acoes">${fatias.length ? `<button type="button" class="mf-cab-ic" data-expandir="${id}" aria-label="${aberto(id) ? 'Fechar a lista' : 'Abrir a lista'}">${mi(aberto(id) ? 'expand_less' : 'expand_more')}</button>` : ''}<a class="mf-cab-ic" href="${link}" title="Abrir em Gráficos" aria-label="Abrir em Gráficos">${ICON.abrir}</a>${menuQuadro(id)}</div></div>
       ${fatias.length ? `<div class="rosca mf-rosca"><canvas id="${canvas}"></canvas><div class="rosca-centro"><strong>${fmtBRL(total)}</strong><span>Total</span></div></div>
         ${aberto(id) ? `<div class="mf-cat-lista">${fatias.map((x) => `<a class="mf-cat-linha" href="#/categorias/${ano}/${mes}/${id === 'catRec' ? 'receitas' : 'despesas'}" ${x.c ? `data-cat="${x.c.id}"` : ''}>${iconeCat(x.c)}<span><b>${esc(x.nome)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}% do total</small></span><b>${fmtBRL(x.v)}</b></a>`).join('')}</div>`
-          : `<ul class="mf-leg-cat">${fatias.slice(0, 6).map((x) => `<li title="${esc(x.nome)}: ${fmtBRL(x.v)}">${iconeCat(x.c, 'mini')}<span>${esc(x.nome)}</span></li>`).join('')}</ul>`}`
+          : `<ul class="mf-leg-cat">${fatias.slice(0, 6).map((x) => `<li title="${esc(x.nome)}: ${fmtBRL(x.v)}">${iconeCat(x.c, 'mini', x.cor)}<span>${esc(x.nome)}</span></li>`).join('')}</ul>`}`
         : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${vazio}</span></div>`}
     </section>`;
   };
@@ -3727,14 +3758,14 @@ function fatiasPorCategoria(lancs) {
   for (const l of lancs) {
     const c = raizClasse(classePorId(l.classe_id));
     const k = c?.id || '';
-    const x = m.get(k) || { c, nome: c?.nome || 'Sem categoria', cor: c?.cor || '#cbd5e1', v: 0 };
+    const x = m.get(k) || { c, nome: c?.nome || 'Sem categoria', cor: c?.cor || '#94a3b8', v: 0 };
     x.v += l.valor;
     m.set(k, x);
   }
   const lista = [...m.values()].sort((a, b) => b.v - a.v);
-  if (lista.length <= 8) return lista;
+  if (lista.length <= 8) return distinguir(lista);
   const resto = lista.slice(7);
-  return [...lista.slice(0, 7), { nome: `Outras (${resto.length})`, cor: '#94a3b8', v: resto.reduce((s, x) => s + x.v, 0) }];
+  return distinguir([...lista.slice(0, 7), { nome: `Outras (${resto.length})`, cor: '#64748b', v: resto.reduce((s, x) => s + x.v, 0) }]);
 }
 
 /** Lista "Por categoria" dos Gráficos: cada categoria abre as subcategorias e as transações. */
@@ -3842,11 +3873,11 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
   const soma = (ls) => ls.reduce((s, l) => s + l.valor, 0);
   const cab = (titulo, sub = '') => `<div class="mf-cab"><div><h2>${titulo}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`;
   const vazio = (txt) => `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${txt}</span></div>`;
-  const legIcones = (fatias) => `<ul class="mf-leg-cat">${fatias.slice(0, 8).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini')}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`;
+  const legIcones = (fatias) => `<ul class="mf-leg-cat">${fatias.slice(0, 8).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini', f.cor)}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`;
   const listaLado = (itens, total) => `<div class="mf-lado-lista">${itens.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}%</small></div>`).join('')}</div>`;
   const doisLados = (ls) => {
     const cartao = soma(ls.filter((l) => contaPorId(l.categoria_id)?.tipo === 'credito'));
-    return [{ nome: 'Cartões', cor: cssVar('--accent'), v: cartao }, { nome: 'Conta / débito', cor: cssVar('--muted'), v: soma(ls) - cartao }].filter((x) => x.v > 0);
+    return [{ nome: 'Cartões', cor: '#a855f7', v: cartao }, { nome: 'Conta / débito', cor: '#06b6d4', v: soma(ls) - cartao }].filter((x) => x.v > 0);
   };
 
   // abas Despesas e Receitas
@@ -4279,11 +4310,11 @@ const ICONES_CAT = [
 ];
 const ICONE_OUTROS = 'more_horiz';
 /** Bolinha colorida com o ícone da categoria (ou "?" para sem categoria). */
-function iconeCat(c, extra = '') {
+function iconeCat(c, extra = '', cor = null) {
   if (!c) return `<span class="ic-cat sem ${extra}" aria-hidden="true">${mi('question_mark')}</span>`;
   const n = normDesc(nomeClasse(c));
   const nome = (ICONES_CAT.find(([re]) => re.test(n)) || [null, ICONE_OUTROS])[1];
-  return `<span class="ic-cat ${extra}" style="--cor:${c.cor}" aria-hidden="true">${mi(nome)}</span>`;
+  return `<span class="ic-cat ${extra}" style="--cor:${cor || c.cor}" aria-hidden="true">${mi(nome)}</span>`;
 }
 
 /* ============================================ blocos usados nas páginas */
