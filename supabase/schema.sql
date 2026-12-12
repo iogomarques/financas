@@ -388,3 +388,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.fin_ping() from public;
 grant execute on function public.fin_ping() to anon, authenticated;
+
+-- (2026-12-12) Entradas fora da receita do mês: rendimento (já existia), cashback e outras rendas.
+alter table public.fin_meses add column if not exists cashback numeric;
+alter table public.fin_meses add column if not exists outras_rendas numeric;

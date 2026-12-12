@@ -25,7 +25,8 @@ export const round2 = (v) => Math.round(v * 100) / 100;
 
 /** Normaliza números no formato brasileiro ("1.598,40") para o formato JS ("1598.40"). */
 function normalize(s) {
-  s = s.replace(/R\$/gi, '').replace(/\s+/g, '');
+  s = s.replace(/R\$/gi, '').replace(/\s+/g, '')
+    .replace(/[xX×]/g, '*').replace(/[÷:]/g, '/'); // vezes e dividido do jeito que se escreve
   if (s.includes(',')) {
     s = s.replace(/\.(?=\d{3}(?:\D|$))/g, ''); // pontos de milhar
     s = s.replace(/,/g, '.');
@@ -35,7 +36,7 @@ function normalize(s) {
 
 /**
  * Avalia o texto digitado num campo de valor.
- * Aceita número simples ("1892,59") ou conta ("=1598,4-38,9", "140,94+109,56").
+ * Aceita número simples ("1892,59") ou conta, com ou sem "=" ("1598,4-38,9", "140,94+109,56", "3x49,90").
  * Retorna { value, formula } — formula só é preenchida quando há uma conta.
  * Lança Error com mensagem amigável se o texto for inválido.
  */
@@ -94,7 +95,7 @@ export function parseExpr(input) {
 
 /** Texto para exibir num campo de edição: a conta original (se houver) ou o número. */
 export function toInputText(value, formula) {
-  if (formula) return '=' + formula.replace(/\./g, ',');
+  if (formula) return formula.replace(/\./g, ',');
   if (value === null || value === undefined) return '';
   return String(value).replace('.', ',');
 }

@@ -25,7 +25,7 @@ export function indexMeses(meses) {
 
 export function mesTemDados(rec) {
   if (!rec) return false;
-  if (['receita', 'investimento', 'rendimento', 'saldo_inicial'].some((k) => num(rec[k]) !== null)) return true;
+  if (['receita', 'investimento', 'rendimento', 'cashback', 'outras_rendas', 'saldo_inicial'].some((k) => num(rec[k]) !== null)) return true;
   return Object.values(rec.despesas || {}).some((v) => num(v) !== null);
 }
 
@@ -56,6 +56,8 @@ export function linhaMes(ano, mes, map, cats) {
     saldoMes: totalDesp === null ? null : (receita ?? 0) - totalDesp,
     investimento: num(rec?.investimento),
     rendimento: num(rec?.rendimento),
+    cashback: num(rec?.cashback),
+    outrasRendas: num(rec?.outras_rendas),
     saldoIni,
     saldoFin,
     resultado: saldoIni === null || saldoFin === null ? null : saldoFin - saldoIni,
@@ -93,6 +95,8 @@ export function estatisticas(rows, cats, prefs) {
     totalInvestido: sum(vals('investimento')),
     mediaInvestimento: avg(vals('investimento')),
     totalRendimento: sum(vals('rendimento')),
+    totalCashback: sum(vals('cashback')),
+    totalOutrasRendas: sum(vals('outrasRendas')),
     saldoInicio: saldosIni.length ? saldosIni[0] : null,
     ultimoSaldo: saldosIni.length ? saldosIni[saldosIni.length - 1] : null,
     resultadoAcumulado: sum(resultados),

@@ -1,10 +1,10 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261128210716';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261128210716';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261128210716';
-import { lerPlanilha } from './importer.js?v=20261128210716';
-import { lerExtrato, normDesc } from './extrato.js?v=20261128210716';
-import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261128210716';
-import { ILUSTRA } from './ilustra.js?v=20261128210716';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212112856';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212112856';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212112856';
+import { lerPlanilha } from './importer.js?v=20261212112856';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212112856';
+import { CLASSES_SUGERIDAS, textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212112856';
+import { ILUSTRA } from './ilustra.js?v=20261212112856';
 
 const app = document.getElementById('app');
 const S = {
@@ -1100,7 +1100,9 @@ function renderMes(main, ano, mes) {
             </dl>
             <div class="mf-uso"><span style="width:${pctMeta}%"></span></div>
             <dl class="lista">
-              <div><dt>Rendimento / outras entradas</dt><dd>${fmtBRL(l.rendimento)}</dd></div>
+              <div><dt>Rendimento dos investimentos</dt><dd>${fmtBRL(l.rendimento)}</dd></div>
+              ${l.cashback !== null ? `<div><dt>Cashback</dt><dd>${fmtBRL(l.cashback)}</dd></div>` : ''}
+              ${l.outrasRendas !== null ? `<div><dt>Outras rendas</dt><dd>${fmtBRL(l.outrasRendas)}</dd></div>` : ''}
               <div><dt>Total investido em ${ano}</dt><dd>${fmtBRL(st.totalInvestido)}</dd></div>
             </dl>
           </section>
@@ -4772,6 +4774,8 @@ function renderGeral(main) {
         ['Total investido', st.totalInvestido],
         ['Média de investimento por mês', st.mediaInvestimento],
         ['Total de rendimento', st.totalRendimento],
+        ['Total de cashback', st.totalCashback],
+        ['Total de outras rendas', st.totalOutrasRendas],
       ]],
       ['Saldo financeiro (invest. + débito)', [
         ['Último saldo informado', st.ultimoSaldo],
@@ -5084,7 +5088,7 @@ function renderAnoPlanilha(main, ano) {
             <th>Mês</th><th>Receita total</th>
             ${colunas.map((cat) => `<th>${esc(cat.nome)}</th>`).join('')}
             <th class="calc">Total despesas</th><th class="calc">Saldo mês</th>
-            <th>Investimento</th><th>Rendimento / outras</th><th>Saldo inicial</th>
+            <th>Investimento</th><th>Rendimento</th><th>Cashback</th><th>Outras rendas</th><th>Saldo inicial</th>
             <th class="calc">Saldo final</th><th class="calc">Resultado saldo</th>
           </tr></thead>
           <tbody>
@@ -5095,7 +5099,7 @@ function renderAnoPlanilha(main, ano) {
                 ${tdF(l.receita, f.receita)}
                 ${colunas.map((cat) => tdF(l.desp[cat.id], f['cat:' + cat.id])).join('')}
                 ${td(l.totalDesp, false, true)}${td(l.saldoMes, true, true)}
-                ${tdF(l.investimento, f.investimento)}${tdF(l.rendimento, f.rendimento)}${tdF(l.saldoIni, f.saldo_inicial)}
+                ${tdF(l.investimento, f.investimento)}${tdF(l.rendimento, f.rendimento)}${tdF(l.cashback, f.cashback)}${tdF(l.outrasRendas, f.outras_rendas)}${tdF(l.saldoIni, f.saldo_inicial)}
                 ${td(l.saldoFin, false, true)}${td(l.resultado, true, true)}
               </tr>`;
             }).join('')}
@@ -5104,7 +5108,7 @@ function renderAnoPlanilha(main, ano) {
             <th>Total</th><td>${fmtNum(tot('receita'))}</td>
             ${colunas.map((cat) => `<td>${fmtNum(linhas.reduce((s, l) => s + (l.desp[cat.id] ?? 0), 0))}</td>`).join('')}
             <td class="calc">${fmtNum(st.gastoTotal)}</td><td class="calc ${cls(st.saldoTotal)}">${fmtNum(st.saldoTotal)}</td>
-            <td>${fmtNum(st.totalInvestido)}</td><td>${fmtNum(st.totalRendimento)}</td><td></td><td class="calc"></td>
+            <td>${fmtNum(st.totalInvestido)}</td><td>${fmtNum(st.totalRendimento)}</td><td>${fmtNum(st.totalCashback)}</td><td>${fmtNum(st.totalOutrasRendas)}</td><td></td><td class="calc"></td>
             <td class="calc ${cls(st.resultadoAcumulado)}">${fmtNum(st.resultadoAcumulado)}</td>
           </tr></tfoot>
         </table>
@@ -5136,6 +5140,8 @@ function renderAnoPlanilha(main, ano) {
         ['Total investido', st.totalInvestido],
         ['Média de investimento por mês', st.mediaInvestimento],
         ['Total de rendimento', st.totalRendimento],
+        ['Total de cashback', st.totalCashback],
+        ['Total de outras rendas', st.totalOutrasRendas],
       ]],
       ['Organização finanças', [
         [`Dinheiro esperado investir (${fmtPct(prefs().pct_investir)})`, st.investirEsperado],
@@ -5211,17 +5217,21 @@ async function abrirEditor(ano, mes) {
         <button type="button" class="btn icone" data-nav="1" aria-label="Próximo mês">›</button>
       </header>
       <div class="corpo">
-        <p class="dica">Pode digitar contas, ex.: <code>=1598,4-38,9</code></p>
+        <p class="dica">Pode digitar contas direto, sem "=": <code>1598,40-38,90</code> · <code>3x49,90</code> · <code>300/2</code></p>
         <fieldset><legend>Receita</legend>
-          ${campo('receita', 'Receita total do mês', rec.receita, f.receita)}
+          ${campo('receita', 'Receita total do mês', rec.receita, f.receita, 'Tudo o que entrou: salário, venda de produto, venda de item usado, Pix recebido… Só não entram rendimento, cashback e outras rendas (campos abaixo).')}
         </fieldset>
         <fieldset><legend>Despesas</legend>
           ${c.map((cat) => campo('cat:' + cat.id, `${cat.nome} (${cat.tipo === 'debito' ? 'débito' : 'crédito'})`, rec.despesas?.[cat.id], f['cat:' + cat.id])).join('')}
           <a class="link-peq" href="#/ajustes">+ adicionar cartão/categoria</a>
         </fieldset>
+        <fieldset><legend>Entradas fora da receita</legend>
+          ${campo('rendimento', 'Rendimento dos investimentos', rec.rendimento, f.rendimento, 'Juros e rendimento do dinheiro guardado (CDB, poupança, caixinha…).')}
+          ${campo('cashback', 'Cashback', rec.cashback, f.cashback, 'Dinheiro de volta do cartão ou de compras.')}
+          ${campo('outras_rendas', 'Outras rendas', rec.outras_rendas, f.outras_rendas, 'Dividendos, juros de outros investimentos, prêmios… Anote a origem em Observação.')}
+        </fieldset>
         <fieldset><legend>Investimento e saldo</legend>
           ${campo('investimento', 'Investimento feito no mês', rec.investimento, f.investimento)}
-          ${campo('rendimento', 'Rendimento / outras entradas', rec.rendimento, f.rendimento, 'Rendimento do investimento ou dinheiro de outra fonte (fora a receita). Pode somar várias: =9,50+120. Anote a origem em Observação.')}
           ${campo('saldo_inicial', 'Saldo inicial (1º dia do mês)', rec.saldo_inicial, f.saldo_inicial, 'Quanto você tinha no total (investimento + débito) no 1º dia do mês. O saldo final deste mês vem do saldo inicial do mês seguinte.')}
         </fieldset>
         <label class="campo"><span>Observação</span><textarea name="observacao" rows="2">${esc(rec.observacao || '')}</textarea></label>
@@ -5383,10 +5393,10 @@ function renderAjuda(main) {
     : `<ol class="passos curtos">
         <li>Abra a <b>Visão do mês</b> no mês que terminou e toque em <b>Lançar / Editar mês</b>.</li>
         <li>Preencha a <b>receita</b>, o <b>débito</b> e a <b>fatura de cada cartão</b>.</li>
-        <li>Preencha <b>investimento</b> e <b>rendimento</b>, se houver.</li>
+        <li>Preencha <b>investimento</b>, <b>rendimento</b>, <b>cashback</b> e <b>outras rendas</b>, se houver.</li>
         <li>No mês novo, lance o <b>saldo do dia 1º</b>: isso fecha o mês anterior.</li>
       </ol>
-      <p class="hint">Dá para digitar contas: <code>=1598,40-38,90</code>.</p>`;
+      <p class="hint">Dá para digitar contas direto, sem "=": <code>1598,40-38,90</code> ou <code>3x49,90</code>.</p>`;
 
   main.innerHTML = `
     ${cabecalhoSimples('Ajuda')}
