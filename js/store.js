@@ -10,7 +10,7 @@
 //     meses:       [{perfil_id, ano, mes, receita, investimento, rendimento, saldo_inicial, despesas, formulas, observacao}],
 //     lancamentos: [{id, perfil_id, data, descricao, valor, destino, categoria_id, classe_id, escopo, origem, conta, chave}],
 //     prefs:       { [perfil_id]: {pct_investir, meses_reserva, pct_max_gasto} } }
-import { uid } from './util.js?v=20261212171207';
+import { uid } from './util.js?v=20261212174544';
 
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 
@@ -233,7 +233,12 @@ async function supabaseStore(cfg) {
 
   const PERFIL_COLS = 'id, nome, tipo, cor, ordem';
   const CAT_COLS = 'id, perfil_id, nome, tipo, ordem, ativo, banco, estilo, titular, subtipo, saldo_inicial, saldo_desde, limite, dia_fechamento, dia_vencimento';
-  const CLASSE_COLS = 'id, perfil_id, nome, cor, ordem, ativo, escopo_padrao, tipo, pai_id';
+  const CLASSE_COLS_BASE = 'id, perfil_id, nome, cor, ordem, ativo, escopo_padrao, tipo, pai_id';
+  // A coluna "icone" pode ainda não existir no banco (atualização em andamento): sem ela, o site segue
+  // funcionando e o ícone vem do nome da categoria.
+  let temIcone = true;
+  const colsClasse = () => (temIcone ? `${CLASSE_COLS_BASE}, icone` : CLASSE_COLS_BASE);
+  const semColunaIcone = (r) => r?.error && /icone/i.test(r.error.message || '');
   const REGRA_COLS = 'id, perfil_id, texto, classe_id, escopo';
   const MES_COLS = 'perfil_id, ano, mes, receita, investimento, rendimento, cashback, outras_rendas, rendas, investir_sobra, saldo_inicial, despesas, formulas, observacao';
   const PREF_COLS = 'perfil_id, pct_investir, meses_reserva, pct_max_gasto, meus_nomes, modo, resumo, rendas_tipos';
@@ -267,6 +272,7 @@ async function supabaseStore(cfg) {
   const limpaClasse = (c) => comId({
     perfil_id: c.perfil_id, nome: c.nome, cor: c.cor || '#64748b', ordem: c.ordem ?? 0,
     ativo: c.ativo ?? true, escopo_padrao: c.escopo_padrao || null, tipo: c.tipo === 'receita' ? 'receita' : 'despesa', pai_id: c.pai_id || null,
+    ...(temIcone ? { icone: (!c.pai_id && /^[a-z0-9_]{1,40}$/.test(c.icone || '')) ? c.icone : null } : {}),
   }, c);
   const limpaRegra = (r) => comId({ perfil_id: r.perfil_id, texto: r.texto, classe_id: r.classe_id, escopo: r.escopo || null }, r);
   const limpaPerfil = (p) => comId({ nome: p.nome, tipo: p.tipo || 'pessoal', cor: p.cor || '#0f766e', ordem: p.ordem ?? 0 }, p);
@@ -353,14 +359,15 @@ async function supabaseStore(cfg) {
     async removerConvite(email) { check(await sb.rpc('fin_convite_remover', { p_email: email })); },
 
     async load() {
-      const [perfis, cats, classes, regras, meses, prefs] = await Promise.all([
+      let [perfis, cats, classes, regras, meses, prefs] = await Promise.all([
         sb.from('fin_perfis').select(PERFIL_COLS).order('ordem'),
         sb.from('fin_categorias').select(CAT_COLS).order('ordem'),
-        sb.from('fin_classes').select(CLASSE_COLS).order('ordem'),
+        sb.from('fin_classes').select(colsClasse()).order('ordem'),
         sb.from('fin_regras').select(REGRA_COLS),
         sb.from('fin_meses').select(MES_COLS).order('ano').order('mes'),
         sb.from('fin_preferencias').select(PREF_COLS),
       ]);
+      if (semColunaIcone(classes)) { temIcone = false; classes = await sb.from('fin_classes').select(colsClasse()).order('ordem'); }
       const prefsPorPerfil = {};
       for (const p of check(prefs)) {
         const { perfil_id: id, ...resto } = p;
@@ -442,7 +449,9 @@ async function supabaseStore(cfg) {
     },
 
     async saveClasse(c) {
-      return check(await sb.from('fin_classes').upsert(limpaClasse(c)).select(CLASSE_COLS).single());
+      let r = await sb.from('fin_classes').upsert(limpaClasse(c)).select(colsClasse()).single();
+      if (semColunaIcone(r)) { temIcone = false; r = await sb.from('fin_classes').upsert(limpaClasse(c)).select(colsClasse()).single(); }
+      return { ...check(r), ...(temIcone ? {} : { icone: c.pai_id ? null : c.icone || null }) };
     },
     async deleteClasse(id) {
       // Regras da categoria são apagadas; lançamentos ficam sem categoria.

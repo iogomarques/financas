@@ -1,12 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212171207';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212171207';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212171207';
-import { lerPlanilha } from './importer.js?v=20261212171207';
-import { normDesc } from './extrato.js?v=20261212171207';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212171207';
-import { ILUSTRA } from './ilustra.js?v=20261212171207';
-import { criarClassificador, MODELO_CATEGORIAS } from './classificador.js?v=20261212171207';
-import { abrirImportacaoLote } from './importar.js?v=20261212171207';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261212174544';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212174544';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212174544';
+import { lerPlanilha } from './importer.js?v=20261212174544';
+import { normDesc } from './extrato.js?v=20261212174544';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212174544';
+import { ILUSTRA } from './ilustra.js?v=20261212174544';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261212174544';
+import { CORES_CATEGORIA } from './icones.js?v=20261212174544';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261212174544';
+import { abrirImportacaoLote } from './importar.js?v=20261212174544';
 
 const app = document.getElementById('app');
 const S = {
@@ -418,11 +420,14 @@ async function criarClassesSugeridas(tipo = 'despesa') {
   let criadas = 0;
   let ordem = S.data.classes.length;
   const doTipo = () => S.data.classes.filter((c) => tipoDaClasse(c) === tipo);
-  for (const [nome, cor, escopo_padrao, subs] of MODELO_CATEGORIAS[tipo]) {
+  for (const [nome, cor, escopo_padrao, subs, icone] of MODELO_CATEGORIAS[tipo]) {
     let raiz = doTipo().find((c) => !c.pai_id && normDesc(c.nome) === normDesc(nome));
     if (!raiz) {
-      raiz = await S.store.saveClasse({ perfil_id: S.perfilId, nome, cor, escopo_padrao, tipo, ordem: ++ordem, ativo: true });
+      raiz = await S.store.saveClasse({ perfil_id: S.perfilId, nome, cor: corLivre(cor), icone, escopo_padrao, tipo, ordem: ++ordem, ativo: true });
       S.data.classes.push(raiz); criadas++;
+    } else if (!raiz.icone && icone) {
+      // categoria que já existia: ganha o ícone do modelo (a cor dela fica)
+      Object.assign(raiz, await S.store.saveClasse({ ...raiz, icone }));
     }
     for (const sub of subs) {
       if (doTipo().some((c) => c.pai_id === raiz.id && normDesc(c.nome) === normDesc(sub))) continue;
@@ -831,6 +836,7 @@ async function carregar() {
 function render() {
   destroyCharts();
   prepararGraficos();
+  herdarDaPrincipal();
   if (!S.user) return renderLogin();
   if (S.autorizado === false) return renderSemAcesso();
   const r = rota();
@@ -3435,14 +3441,17 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
   const doTipo = (l) => (tipo === 'receita' ? l.destino === 'receita' || l.destino === 'rendimento' : l.destino === 'despesa');
   const doMes = S.data.lancamentos.filter((l) => String(l.data).startsWith(pre) && doTipo(l));
   const totalDe = (c, ls = doMes) => ls.filter((l) => l.classe_id === c.id || classePorId(l.classe_id)?.pai_id === c.id).reduce((s, l) => s + l.valor, 0);
-  const raizes = classes().filter((c) => tipoDaClasse(c) === tipo && !c.pai_id && c.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome));
+  const verArq = !!S.verArquivadas;
+  const visivel = (c) => verArq || c.ativo !== false;
+  const raizes = classes().filter((c) => tipoDaClasse(c) === tipo && !c.pai_id && visivel(c)).sort((a, b) => a.nome.localeCompare(b.nome));
+  const nArq = S.data.classes.filter((c) => tipoDaClasse(c) === tipo && c.ativo === false).length;
   const sel = raizes.find((c) => c.id === S.catSel) || raizes[0];
-  const subs = sel ? classes().filter((c) => c.pai_id === sel.id && c.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome)) : [];
+  const subs = sel ? classes().filter((c) => c.pai_id === sel.id && visivel(c)).sort((a, b) => a.nome.localeCompare(b.nome)) : [];
   const total = doMes.reduce((s, l) => s + l.valor, 0);
   const acoes = (c) => `<span class="mf-acoes">
       <button type="button" class="mf-ic" data-ver="${c.id}" title="Ver as transações" aria-label="Ver as transações de ${esc(c.nome)}">${ICON.lista}</button>
       <button type="button" class="mf-ic" data-det="${c.id}" title="Detalhes da categoria" aria-label="Detalhes de ${esc(c.nome)}">${ICON.grafico}</button>
-      <a class="mf-ic" href="#/ajustes#classes" title="Editar em Ajustes" aria-label="Editar ${esc(c.nome)}">${ICON.pontos}</a></span>`;
+      <button type="button" class="mf-ic" data-editar="${c.id}" title="Editar: nome, ícone, cor, lado" aria-label="Editar ${esc(c.nome)}">${ICON.pontos}</button></span>`;
 
   let corpo;
   if (aba === 'contas') {
@@ -3464,18 +3473,18 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
         <div class="tabela-wrap"><table class="tabela mf-tabela">
           <thead><tr><th>Nome</th><th class="num">Total</th><th class="acoes-col">Ações</th></tr></thead>
           <tbody>${raizes.map((c) => `<tr class="clicavel ${c.id === sel?.id ? 'selecionada' : ''}" data-sel="${c.id}" tabindex="0">
-            <td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}</span></span></td>
+            <td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}${c.ativo === false ? ' <span class="tag">arquivada</span>' : ''}</span></span></td>
             <td class="num">${fmtBRL(totalDe(c))}</td><td class="acoes-col">${acoes(c)}</td></tr>`).join('')}</tbody>
         </table></div>
-        ${!raizes.length ? `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma categoria de ${tipo === 'receita' ? 'receita' : 'gasto'}.</span><a class="btn primario" href="#/ajustes#classes">Criar categorias</a></div>` : ''}
-        <div class="mf-tab-pe"><span>Categorias (${raizes.length})</span><span>Total: <b>${fmtBRL(total)}</b></span></div>
+        ${!raizes.length ? `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhuma categoria de ${tipo === 'receita' ? 'receita' : 'gasto'}.</span><button type="button" class="btn primario" data-a="sugeridas" data-tipo="${tipo}">${mi('auto_awesome')}<span>Usar o modelo da família</span></button></div>` : ''}
+        <div class="mf-tab-pe"><span>Categorias (${raizes.length})${nArq ? ` · <button type="button" class="link-btn" data-a="ver-arq">${verArq ? 'esconder arquivadas' : `ver arquivadas (${nArq})`}</button>` : ''}</span><span>Total: <b>${fmtBRL(total)}</b></span></div>
       </section>
       <section class="card mf-tabela-card">
         <div class="mf-cab"><h2>${sel ? `Subcategorias de ${esc(sel.nome)}` : 'Subcategorias'}</h2>
           ${sel ? `<button type="button" class="btn mf-btn-sub" data-a="nova-sub">${ICON.mais}<span>Nova subcategoria</span></button>` : ''}</div>
         ${subs.length ? `<div class="tabela-wrap"><table class="tabela mf-tabela">
           <thead><tr><th>Nome</th><th class="num">Total</th><th class="acoes-col">Ações</th></tr></thead>
-          <tbody>${subs.map((c) => `<tr><td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}</span></span></td>
+          <tbody>${subs.map((c) => `<tr><td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}${c.ativo === false ? ' <span class="tag">arquivada</span>' : ''}</span></span></td>
             <td class="num">${fmtBRL(doMes.filter((l) => l.classe_id === c.id).reduce((s, l) => s + l.valor, 0))}</td><td class="acoes-col">${acoes(c)}</td></tr>`).join('')}</tbody>
         </table></div>` : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${sel ? 'Esta categoria não tem subcategorias.' : 'Escolha uma categoria.'}</span></div>`}
         <div class="mf-tab-pe"><span>Subcategorias (${subs.length})</span><span>Total: <b>${fmtBRL(sel ? subs.reduce((s, c) => s + doMes.filter((l) => l.classe_id === c.id).reduce((x, l) => x + l.valor, 0), 0) : 0)}</b></span></div>
@@ -3484,7 +3493,7 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
   }
 
   main.innerHTML = `
-    ${cabecalhoMes(ano, mes, '#/categorias', `${aba !== 'contas' ? `<button type="button" class="btn" data-a="sugeridas" data-tipo="${tipo}" title="Cria o que faltar do modelo da família; não duplica nem apaga nada">${mi('auto_awesome')}<span>Completar com o modelo</span></button>` : ''}<a class="btn primario" href="#/ajustes#classes">${ICON.mais}<span>Nova categoria</span></a>`, `/${aba}`)}
+    ${cabecalhoMes(ano, mes, '#/categorias', `${aba !== 'contas' ? `<button type="button" class="btn" data-a="sugeridas" data-tipo="${tipo}" title="Cria o que faltar do modelo da família; não duplica nem apaga nada">${mi('auto_awesome')}<span>Completar com o modelo</span></button>` : ''}${aba !== 'contas' ? `<button type="button" class="btn primario" data-a="nova-cat">${ICON.mais}<span>Nova categoria</span></button>` : '<a class="btn primario" href="#/contas">Ver contas</a>'}`, `/${aba}`)}
     <nav class="mf-abas" role="tablist">${Object.entries(ABAS_CAT).map(([k, n]) => `<a role="tab" href="#/categorias/${ano}/${mes}/${k}" class="${aba === k ? 'ativo' : ''} ${k === 'contas' ? 'outros' : k}" aria-selected="${aba === k}">${n}</a>`).join('')}</nav>
     ${corpo}`;
 
@@ -3499,16 +3508,10 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
     location.hash = `#/lancamentos/${ano}/${mes}/${tipo === 'receita' ? 'receitas' : 'despesas'}`;
   }));
   main.querySelectorAll('[data-det]').forEach((b) => b.addEventListener('click', () => abrirDetalhesCategoria(classePorId(b.dataset.det), ano, mes)));
-  main.querySelector('[data-a="nova-sub"]')?.addEventListener('click', async () => {
-    const nome = prompt(`Nome da nova subcategoria de "${sel.nome}":`);
-    if (!nome || !nome.trim()) return;
-    try {
-      const nova = await S.store.saveClasse({ perfil_id: S.perfilId, nome: nome.trim(), cor: sel.cor, ordem: 0, ativo: true, tipo, pai_id: sel.id, escopo_padrao: sel.escopo_padrao || null });
-      S.data.classes.push(nova);
-      toast('Subcategoria criada.');
-      render();
-    } catch (e) { toast(e.message, 'erro'); }
-  });
+  main.querySelector('[data-a="nova-sub"]')?.addEventListener('click', () => editarCategoria({ tipo, paiId: sel.id }));
+  main.querySelector('[data-a="nova-cat"]')?.addEventListener('click', () => editarCategoria({ tipo }));
+  main.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => editarCategoria({ classe: classePorId(b.dataset.editar) })));
+  main.querySelector('[data-a="ver-arq"]')?.addEventListener('click', () => { S.verArquivadas = !S.verArquivadas; render(); });
 }
 
 /** Janela "Detalhes da categoria": números do mês, do ano e a evolução dos últimos 6 meses. */
@@ -4149,11 +4152,32 @@ const ICONES_CAT = [
 ];
 const ICONE_OUTROS = 'more_horiz';
 /** Bolinha colorida com o ícone da categoria (ou "?" para sem categoria). */
+/** Ícone pelo nome (para categorias que ainda não têm ícone escolhido). */
+function iconeSugerido(c) {
+  const n = normDesc(nomeClasse(c));
+  return (ICONES_CAT.find(([re]) => re.test(n)) || [null, ICONE_OUTROS])[1];
+}
+/** Ícone e cor de uma categoria: as subcategorias usam os da principal. */
+function iconeDe(c) { const r = raizClasse(c); return r?.icone || iconeSugerido(r || c); }
 function iconeCat(c, extra = '', cor = null) {
   if (!c) return `<span class="ic-cat sem ${extra}" aria-hidden="true">${mi('question_mark')}</span>`;
-  const n = normDesc(nomeClasse(c));
-  const nome = (ICONES_CAT.find(([re]) => re.test(n)) || [null, ICONE_OUTROS])[1];
-  return `<span class="ic-cat ${extra}" style="--cor:${cor || c.cor}" aria-hidden="true">${mi(nome)}</span>`;
+  return `<span class="ic-cat ${extra}" style="--cor:${cor || raizClasse(c)?.cor || c.cor}" aria-hidden="true">${mi(iconeDe(c))}</span>`;
+}
+/** Subcategorias sempre com a cor da principal (gráficos, chips e listas usam c.cor). */
+function herdarDaPrincipal() {
+  for (const c of S.data?.classes || []) {
+    const p = c.pai_id && classePorId(c.pai_id);
+    if (p && p.cor && c.cor !== p.cor) c.cor = p.cor;
+  }
+}
+/** Primeira cor da paleta que nenhuma categoria principal usa. */
+function corLivre(preferida) {
+  const usadas = new Set(S.data.classes.filter((c) => !c.pai_id && c.ativo !== false && c.cor).map((c) => c.cor.toLowerCase()));
+  if (preferida && !usadas.has(preferida.toLowerCase())) return preferida;
+  return CORES_CATEGORIA.find((c) => !usadas.has(c)) || preferida || '#94a3b8';
+}
+function editarCategoria(opcoes) {
+  abrirEditorCategoria({ S, mi, esc, toast, render, normDesc, iconeSugerido, segurarParaConfirmar, btnSegurar }, opcoes);
 }
 
 /* ============================================ blocos usados nas páginas */
@@ -4555,7 +4579,75 @@ function cardSemClasses(tipo = 'despesa') {
     <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="despesa">Usar o modelo da família</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
   </section>`;
 }
+/**
+ * "Modelo da família": cria de uma vez as categorias (com ícones e cores) e as contas e cartões dos extratos.
+ * Só cria o que falta (pelo nome); nada é apagado nem duplicado.
+ */
+function abrirModeloFamilia() {
+  const existeConta = (m) => S.data.categorias.some((c) => normDesc(c.nome) === normDesc(m.nome));
+  const faltamCats = (tipo) => {
+    const doTipo = S.data.classes.filter((c) => tipoDaClasse(c) === tipo);
+    let n = 0;
+    for (const [nome, , , subs] of MODELO_CATEGORIAS[tipo]) {
+      const raiz = doTipo.find((c) => !c.pai_id && normDesc(c.nome) === normDesc(nome));
+      if (!raiz) { n += 1 + subs.length; continue; }
+      n += subs.filter((x) => !doTipo.some((c) => c.pai_id === raiz.id && normDesc(c.nome) === normDesc(x))).length;
+    }
+    return n;
+  };
+  const itens = [
+    { k: 'despesa', grupo: 'Categorias', titulo: 'Categorias de gasto', desc: `${MODELO_CATEGORIAS.despesa.length} categorias com ícone e cor, e as subcategorias`, ic: 'shopping_bag', falta: faltamCats('despesa') },
+    { k: 'receita', grupo: 'Categorias', titulo: 'Categorias de receita', desc: MODELO_CATEGORIAS.receita.map((x) => x[0]).join(', '), ic: 'paid', falta: faltamCats('receita') },
+    ...MODELO_CONTAS.map((m, i) => ({ k: `conta${i}`, grupo: 'Contas e cartões', titulo: m.nome, m,
+      desc: `${m.tipo === 'credito' ? 'Cartão de crédito' : 'Conta corrente'}${m.subtipo === 'empresa' ? ' · gastos contam como empresa' : ''}`,
+      ic: m.tipo === 'credito' ? 'credit_card' : 'account_balance', falta: existeConta(m) ? 0 : 1 })),
+  ];
+  const dlg = document.createElement('dialog');
+  dlg.className = 'editor modelo-fam';
+  const fechar = () => { dlg.close(); dlg.remove(); };
+  dlg.innerHTML = `<form>
+    <header><h2>Modelo pronto da família</h2></header>
+    <div class="corpo">
+      <p class="sub">Monta a conta de uma vez, igual à da família: categorias com ícones e cores, e as contas e cartões do Santander
+        (os mesmos nomes que a importação de extratos usa, então ela reconhece sozinha). Só cria o que falta; nada é apagado nem duplicado.</p>
+      ${['Categorias', 'Contas e cartões'].map((g) => `<h3 class="sub-secao">${g}</h3><div class="modelo-lista">
+        ${itens.filter((x) => x.grupo === g).map((x) => `<label class="modelo-item ${x.falta ? '' : 'feito'}">
+          <input type="checkbox" name="${x.k}" ${x.falta ? 'checked' : 'disabled'}>
+          <span class="ic-cat" style="--cor:var(--accent)" aria-hidden="true">${mi(x.ic)}</span>
+          <span><b>${esc(x.titulo)}</b><small>${esc(x.desc)}</small></span>
+          <span class="tag ${x.falta ? '' : 'pos'}">${x.falta ? (x.k.startsWith('conta') ? 'criar' : `${x.falta} a criar`) : 'já existe'}</span>
+        </label>`).join('')}</div>`).join('')}
+    </div>
+    <footer><span></span><div class="direita">
+      <button type="button" class="btn" data-a="cancelar">Cancelar</button>
+      <button type="submit" class="btn primario" autofocus ${itens.some((x) => x.falta) ? '' : 'disabled'}>${itens.some((x) => x.falta) ? 'Criar o que está marcado' : 'Tudo já existe'}</button>
+    </div></footer>
+  </form>`;
+  const form = dlg.querySelector('form');
+  form.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('[type="submit"]');
+    btn.disabled = true; btn.classList.add('ocupado');
+    let cats = 0; let contas = 0;
+    try {
+      for (const tipo of ['despesa', 'receita']) if (form[tipo]?.checked) cats += await criarClassesSugeridas(tipo);
+      let ordem = S.data.categorias.length;
+      for (const x of itens.filter((i) => i.m && form[i.k]?.checked && !existeConta(i.m))) {
+        S.data.categorias.push(await S.store.saveCategoria({ perfil_id: S.perfilId, ...x.m, ordem: ++ordem, ativo: true }));
+        contas++;
+      }
+      toast([cats && `${cats} categorias e subcategorias`, contas && `${contas} ${contas === 1 ? 'conta/cartão' : 'contas e cartões'}`].filter(Boolean).join(' e ') + ' criados.');
+      fechar(); render();
+    } catch (ex) { toast(ex.message, 'erro'); btn.disabled = false; btn.classList.remove('ocupado'); }
+  });
+  document.body.appendChild(dlg);
+  dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); fechar(); });
+  dlg.showModal();
+}
+
 function bindSemClasses(main) {
+  main.querySelectorAll('[data-a="modelo-familia"]').forEach((b) => b.addEventListener('click', abrirModeloFamilia));
   main.querySelectorAll('[data-a="sugeridas"]').forEach((b) => b.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
     b.classList.add('ocupado');
@@ -5994,6 +6086,13 @@ function renderAjustes(main) {
 
     <div id="acessos-slot"></div>
 
+    <section class="card modelo-cta">
+      <span class="ic-cat grande" style="--cor:var(--accent)" aria-hidden="true">${mi('auto_awesome')}</span>
+      <div><h2>Modelo pronto da família</h2>
+        <p class="sub">Categorias com ícones e cores, e as contas e cartões do Santander (pessoal e empresa), de uma vez. Só cria o que falta.</p></div>
+      <button type="button" class="btn primario" data-a="modelo-familia">Usar o modelo</button>
+    </section>
+
     ${escolhaModo('Modo de uso')}
 
     <section class="card">
@@ -6028,6 +6127,7 @@ function renderAjustes(main) {
             </details>
           </div>`).join('') || '<p class="sub">Nenhuma conta ou cartão ainda.</p>'}
       </div>
+      <div class="acoes"><button type="button" class="btn" data-a="modelo-familia">${mi('auto_awesome')}<span>Criar as contas e cartões do modelo</span></button></div>
       <form class="nova-cat">
         <input name="nome" placeholder="Nova conta ou cartão (ex.: Cartão empresa)" required>
         <select name="tipo"><option value="credito">Crédito</option><option value="debito">Débito</option></select>
@@ -6036,45 +6136,20 @@ function renderAjustes(main) {
     </section>
 
     ${ehControle() ? `<section class="card" id="classes">
-      <h2>Categorias</h2>
-      <p class="sub"><b>Gastos</b>: com o que o dinheiro foi gasto (Funcionários, Assinaturas…). <b>Receitas</b>: de onde ele veio (Vendas, Salário…).
-        Valem para qualquer conta. O <b>lado padrão</b> decide sozinho se é pessoal ou da empresa ao classificar ("Depende" mantém o do lançamento).
-        Para criar uma <b>subcategoria</b> (ex.: Mercado › Hortifruti), escolha a categoria principal em "Dentro de".</p>
-      ${['despesa', 'receita'].map((tipo) => {
-        const arvore = arvoreClasses(tipo, { todas: true });
-        const raizes = arvore.filter((c) => !c.nivel);
-        const opcoesPai = (cl) => `<option value="">— principal —</option>${raizes.filter((r) => r.id !== cl?.id).map((r) => `<option value="${r.id}" ${cl?.pai_id === r.id ? 'selected' : ''}>${esc(r.nome)}</option>`).join('')}`;
-        return `<h3 class="sub-secao">${tipo === 'receita' ? 'Categorias de receita' : 'Categorias de gasto'}</h3>
-        ${!arvore.length ? `<div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="${tipo}">Criar ${tipo === 'receita' ? 'categorias de receita' : 'categorias de gasto'} sugeridas</button></div>` : ''}
-        <div class="lista-cat">
-          ${arvore.map((cl) => {
-            const usos = S.data.lancamentos.filter((l) => l.classe_id === cl.id).length;
-            const temFilhas = S.data.classes.some((x) => x.pai_id === cl.id);
-            return `
-            <div class="cat classe ${cl.nivel ? 'subclasse' : ''} ${cl.ativo === false ? 'inativa' : ''}" data-classe-id="${cl.id}">
-              <input type="color" name="cor" value="${esc(cl.cor)}" aria-label="Cor">
-              <input name="nome" value="${esc(cl.nome)}" aria-label="Nome">
-              <select name="pai_id" aria-label="Dentro de" title="Dentro de" ${temFilhas ? 'disabled' : ''}>${opcoesPai(cl)}</select>
-              <select name="escopo_padrao" aria-label="Lado padrão">
-                <option value="" ${!cl.escopo_padrao ? 'selected' : ''}>Depende</option>
-                <option value="pessoal" ${cl.escopo_padrao === 'pessoal' ? 'selected' : ''}>Pessoal</option>
-                <option value="empresa" ${cl.escopo_padrao === 'empresa' ? 'selected' : ''}>Empresa</option>
-              </select>
-              <div class="cat-acoes">
-                <span class="sub">${usos} ${usos === 1 ? 'uso' : 'usos'}</span>
-                ${usos ? `<button class="btn" data-a="arquivar">${cl.ativo === false ? 'Reativar' : 'Arquivar'}</button>` : btnSegurar('Excluir', 'data-a="excluir"', 'pequeno')}
-              </div>
-            </div>`;
-          }).join('')}
-        </div>
-        <form class="nova-classe" data-tipo="${tipo}">
-          <input type="color" name="cor" value="${tipo === 'receita' ? '#10b981' : '#0d9488'}" aria-label="Cor">
-          <input name="nome" placeholder="${tipo === 'receita' ? 'Nova categoria de receita (ex.: Comissões)' : 'Nova categoria (ex.: Contador, Frete)'}" required>
-          <select name="pai_id" aria-label="Dentro de">${opcoesPai(null)}</select>
-          <select name="escopo_padrao" aria-label="Lado padrão"><option value="">Depende</option><option value="pessoal">Pessoal</option><option value="empresa">Empresa</option></select>
-          <button class="btn primario">Adicionar</button>
-        </form>`;
-      }).join('')}
+      <div class="card-cab"><h2>Categorias</h2>
+        <a class="btn" href="#/categorias">${mi('category')}<span>Gerenciar categorias</span></a></div>
+      <p class="sub">Criar, renomear, escolher <b>ícone e cor</b> e arquivar fica na página <a href="#/categorias">Categorias</a>
+        (botão "Nova categoria" e o ⋮ de cada uma). As subcategorias usam o ícone e a cor da principal.</p>
+      <div class="ajustes-cats">
+        ${['despesa', 'receita'].map((tipo) => {
+          const raizes = classes().filter((c) => tipoDaClasse(c) === tipo && !c.pai_id && c.ativo !== false);
+          const nSub = S.data.classes.filter((c) => tipoDaClasse(c) === tipo && c.pai_id && c.ativo !== false).length;
+          return `<a class="ajustes-cat" href="#/categorias/${anoAtual()}/${new Date().getMonth() + 1}/${tipo === 'receita' ? 'receitas' : 'despesas'}">
+            <span class="ajustes-cat-ics">${raizes.slice(0, 8).map((c) => iconeCat(c, 'mini')).join('')}${raizes.length > 8 ? `<small>+${raizes.length - 8}</small>` : ''}</span>
+            <b>${raizes.length} ${tipo === 'receita' ? 'de receita' : 'de gasto'}</b>
+            <small>${nSub} ${nSub === 1 ? 'subcategoria' : 'subcategorias'}</small></a>`;
+        }).join('')}
+      </div>
     </section>
 
     <section class="card" id="regras">
@@ -6241,44 +6316,7 @@ function renderAjustes(main) {
   // --- categorias de gasto
   montarAcessos(main); // só aparece para o administrador
   bindSemClasses(main);
-  main.querySelectorAll('[data-classe-id]').forEach((row) => {
-    const cl = S.data.classes.find((x) => x.id === row.dataset.classeId);
-    const salvar = async (mud, msg) => {
-      try { Object.assign(cl, await S.store.saveClasse({ ...cl, ...mud })); if (msg) toast(msg); } catch (e) { toast(e.message, 'erro'); }
-    };
-    row.querySelector('[name="nome"]').addEventListener('change', (e) => {
-      const nome = e.target.value.trim();
-      if (!nome) { e.target.value = cl.nome; return; }
-      salvar({ nome }, 'Nome atualizado.');
-    });
-    row.querySelector('[name="cor"]').addEventListener('change', (e) => salvar({ cor: e.target.value }, 'Cor atualizada.'));
-    row.querySelector('[name="escopo_padrao"]').addEventListener('change', (e) => salvar({ escopo_padrao: e.target.value || null }, 'Lado padrão atualizado.'));
-    row.querySelector('[name="pai_id"]').addEventListener('change', async (e) => { await salvar({ pai_id: e.target.value || null }, e.target.value ? 'Agora é subcategoria.' : 'Agora é categoria principal.'); render(); });
-    row.querySelector('[data-a="arquivar"]')?.addEventListener('click', async () => { await salvar({ ativo: cl.ativo === false }); render(); });
-    const btnExc = row.querySelector('[data-a="excluir"]');
-    if (btnExc) segurarParaConfirmar(btnExc, async () => {
-      try {
-        await S.store.deleteClasse(cl.id);
-        S.data.classes = S.data.classes.filter((x) => x.id !== cl.id);
-        S.data.classes.forEach((x) => { if (x.pai_id === cl.id) x.pai_id = null; }); // subcategorias viram principais
-        S.data.regras = S.data.regras.filter((r) => r.classe_id !== cl.id);
-        render();
-      } catch (e) { toast(e.message, 'erro'); }
-    });
-  });
-  main.querySelectorAll('.nova-classe').forEach((form) => form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    try {
-      S.data.classes.push(await S.store.saveClasse({
-        perfil_id: S.perfilId, nome: f.nome.value.trim(), cor: f.cor.value, escopo_padrao: f.escopo_padrao.value || null,
-        tipo: f.dataset.tipo, pai_id: f.pai_id.value || null,
-        ordem: S.data.classes.length + 1, ativo: true,
-      }));
-      toast('Categoria adicionada.');
-      render();
-    } catch (ex) { toast(ex.message, 'erro'); }
-  }));
+  // (categorias: a edição fica na página Categorias, em editor-categoria.js)
 
   // --- regras
   main.querySelectorAll('[data-regra-id]').forEach((row) => {

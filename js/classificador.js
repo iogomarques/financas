@@ -11,36 +11,47 @@
 //
 // "Certeza" é aplicada sozinha na importação; "sugestão" aparece na tela Classificar para
 // confirmar com um clique. Cada confirmação vira histórico e passa a valer como certeza.
-import { normDesc } from './extrato.js?v=20261212171207';
-import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261212171207';
+import { normDesc } from './extrato.js?v=20261212174544';
+import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261212174544';
 
 /* ------------------------------------------------------------ modelo de categorias
-   Conjunto inicial (o mesmo que a família já usa): [nome, cor, lado padrão, subcategorias].
+   Conjunto inicial (o mesmo que a família já usa): [nome, cor, lado padrão, subcategorias, ícone].
+   Cada categoria principal tem cor própria (não se repete) e ícone; as subcategorias herdam os dois.
    Lado padrão null = depende do lançamento. Pode ser editado depois em Categorias. */
 export const MODELO_CATEGORIAS = {
   despesa: [
-    ['Cartões de crédito', '#6366f1', null, []],
-    ['Compras', '#14b8a6', null, ['Presentes', 'Tecnologia', 'Vestuário', 'Outros']],
-    ['Despesas de Instalação', '#f97316', 'empresa', ['Alimentação', 'Combustível', 'Hospedagem', 'Impostos', 'Manutenção Veículo', 'Pedágio', 'Outros']],
-    ['Honorários', '#eab308', 'empresa', ['Contabilidade', 'Outros']],
-    ['Impostos, Taxas e Etc', '#ef4444', null, ['IOF', 'Juros', 'Outros']],
-    ['Informática', '#3b82f6', 'empresa', ['Assinaturas', 'Implementação Sistema', 'Manutenção', 'Outros']],
-    ['Moradia/Família', '#a855f7', 'pessoal', ['Alimentação', 'Assinaturas', 'Luz', 'Mercado', 'Saídas Família', 'Saúde', 'Telefones', 'Água', 'Outros']],
-    ['Pagamentos Fornecedores', '#0ea5e9', 'empresa', ['AJEL', 'Bel Energy', 'CREA', 'Dinamins', 'Ecori', 'Transol', 'Outros']],
+    ['Cartões de crédito', '#6366f1', null, [], 'credit_card'],
+    ['Compras', '#14b8a6', null, ['Presentes', 'Tecnologia', 'Vestuário', 'Outros'], 'shopping_bag'],
+    ['Despesas de Instalação', '#f97316', 'empresa', ['Alimentação', 'Combustível', 'Hospedagem', 'Impostos', 'Manutenção Veículo', 'Pedágio', 'Outros'], 'solar_power'],
+    ['Honorários', '#eab308', 'empresa', ['Contabilidade', 'Outros'], 'request_quote'],
+    ['Impostos, Taxas e Etc', '#ef4444', null, ['IOF', 'Juros', 'Outros'], 'receipt_long'],
+    ['Informática', '#3b82f6', 'empresa', ['Assinaturas', 'Implementação Sistema', 'Manutenção', 'Outros'], 'computer'],
+    ['Moradia/Família', '#a855f7', 'pessoal', ['Alimentação', 'Assinaturas', 'Luz', 'Mercado', 'Saídas Família', 'Saúde', 'Telefones', 'Água', 'Outros'], 'home'],
+    ['Pagamentos Fornecedores', '#0ea5e9', 'empresa', ['AJEL', 'Bel Energy', 'CREA', 'Dinamins', 'Ecori', 'Transol', 'Outros'], 'inventory_2'],
     // um item por pessoa, com o primeiro nome: o site reconhece sozinho o Pix para ela
-    ['Pagamentos Funcionários', '#e11d48', 'empresa', ['Alfredo', 'Elizomar', 'Gilbert', 'Iogo', 'Italo', 'Ivone', 'Outros']],
-    ['Pró-Labore', '#84cc16', 'pessoal', ['Consórcios', 'IPTU', 'Investimento', 'Lazer', 'Reserva', 'Outros']],
-    ['Transporte', '#78716c', null, ['Combustível', 'IPVA', 'Manutenção Veículo', 'Seguro', 'Outros']],
-    ['Viagens', '#f59e0b', null, ['Alimentação', 'Combustível', 'Compras', 'Lazer', 'Outros']],
-    ['Outros', '#94a3b8', null, []],
+    ['Pagamentos Funcionários', '#e11d48', 'empresa', ['Alfredo', 'Elizomar', 'Gilbert', 'Iogo', 'Italo', 'Ivone', 'Outros'], 'badge'],
+    ['Pró-Labore', '#84cc16', 'pessoal', ['Consórcios', 'IPTU', 'Investimento', 'Lazer', 'Reserva', 'Outros'], 'account_balance_wallet'],
+    ['Transporte', '#78716c', null, ['Combustível', 'IPVA', 'Manutenção Veículo', 'Seguro', 'Outros'], 'directions_car'],
+    ['Viagens', '#f59e0b', null, ['Alimentação', 'Combustível', 'Compras', 'Lazer', 'Outros'], 'flight'],
+    ['Outros', '#94a3b8', null, [], 'more_horiz'],
   ],
   receita: [
-    ['Serviço', '#22c55e', 'empresa', ['Consultoria', 'Contrato de Manutenção', 'Instalação', 'Manutenção', 'Visita Técnica', 'Outros']],
-    ['Locação', '#f97316', null, ['Outros']],
-    ['Rendimentos', '#0ea5e9', null, []],
-    ['Outros', '#94a3b8', null, []],
+    ['Serviço', '#22c55e', 'empresa', ['Consultoria', 'Contrato de Manutenção', 'Instalação', 'Manutenção', 'Visita Técnica', 'Outros'], 'engineering'],
+    ['Locação', '#d946ef', null, ['Outros'], 'real_estate_agent'],
+    ['Rendimentos', '#06b6d4', null, [], 'savings'],
+    ['Outros', '#64748b', null, [], 'more_horiz'],
   ],
 };
+
+/* ------------------------------------------------------------ modelo de contas e cartões
+   As mesmas contas dos extratos da família. Os nomes são os que a importação sugere,
+   então ela reconhece estas contas sozinha. subtipo 'empresa' = gastos contam como empresa. */
+export const MODELO_CONTAS = [
+  { nome: 'Santander pessoal', tipo: 'debito', subtipo: 'corrente', banco: 'Santander' },
+  { nome: 'Santander empresa', tipo: 'debito', subtipo: 'empresa', banco: 'Santander' },
+  { nome: 'Cartão Santander pessoal', tipo: 'credito', subtipo: null, banco: 'Santander' },
+  { nome: 'Cartão Santander empresa', tipo: 'credito', subtipo: 'empresa', banco: 'Santander' },
+];
 
 /* Outras grafias do mesmo nome que aparecem nos extratos (o banco corta e abrevia os nomes). */
 const APELIDOS = {

@@ -401,3 +401,9 @@ alter table public.fin_meses add column if not exists rendas jsonb not null defa
 -- (2026-12-12) "Investir o que sobrar": a sobra do mês (receita - despesas - investimento direto)
 -- também conta como investimento, somada ao investimento direto.
 alter table public.fin_meses add column if not exists investir_sobra boolean not null default false;
+
+-- (2026-12-12) Ícone escolhido da categoria principal (nome do Material Symbols).
+-- Subcategorias herdam ícone e cor da principal; vazio = ícone pelo nome.
+alter table public.fin_classes add column if not exists icone text;
+alter table public.fin_classes drop constraint if exists fin_classes_icone_check;
+alter table public.fin_classes add constraint fin_classes_icone_check check (icone is null or icone ~ '^[a-z0-9_]{1,40}$');

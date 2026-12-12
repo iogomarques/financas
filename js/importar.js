@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261212171207';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212171207';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212171207';
+import { palavrasChave } from './classes.js?v=20261212174544';
+import { lerExtrato, normDesc } from './extrato.js?v=20261212174544';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212174544';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -237,13 +237,13 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       const auto = g.numeros.map((n) => contaPorNumero(n, S.data.lancamentos)).find(Boolean) || null;
       const doTipo = S.data.categorias.filter((c) => c.ativo !== false && c.tipo === (g.cartao ? 'credito' : 'debito'));
       const pj = ex.pessoa === 'pj';
+      const nomeSugerido = `${g.cartao ? 'Cartão ' : ''}${ex.banco || (g.cartao ? '' : 'Conta')} ${pj ? 'empresa' : 'pessoal'}`.replace(/\s+/g, ' ').trim();
+      // conta já criada com o mesmo nome (ex.: pelo "Modelo pronto da família") entra sozinha
+      const peloNome = auto ? null : doTipo.find((c) => normDesc(c.nome) === normDesc(nomeSugerido))?.id || null;
       return {
-        ...g, banco: ex.banco, pessoa: ex.pessoa, auto,
-        destino: anterior?.destino ?? (auto || (doTipo.length ? '' : 'nova')),
-        nova: anterior?.nova ?? {
-          nome: `${g.cartao ? 'Cartão ' : ''}${ex.banco || (g.cartao ? '' : 'Conta')} ${pj ? 'empresa' : 'pessoal'}`.replace(/\s+/g, ' ').trim(),
-          subtipo: pj ? 'empresa' : 'corrente',
-        },
+        ...g, banco: ex.banco, pessoa: ex.pessoa, auto: auto || peloNome, peloNome: !!peloNome,
+        destino: anterior?.destino ?? (auto || peloNome || (doTipo.length ? '' : 'nova')),
+        nova: anterior?.nova ?? { nome: nomeSugerido, subtipo: pj ? 'empresa' : 'corrente' },
       };
     });
   }
@@ -278,7 +278,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
                   <small>${validos.length} ${validos.length === 1 ? 'arquivo' : 'arquivos'} · ${mesAno(datas[0])}${datas.length > 1 && mesAno(datas[datas.length - 1]) !== mesAno(datas[0]) ? ` a ${mesAno(datas[datas.length - 1])}` : ''}
                     ${conf.length ? ` · saldos conferidos em ${confOk} de ${conf.length}` : ''}</small>
                 </div>
-                ${g.auto ? `<span class="tag pos">${mi('check_circle')} reconhecida: ${esc(nomeConta(g.auto))}</span>` : ''}
+                ${g.auto ? `<span class="tag pos">${mi('check_circle')} ${g.peloNome ? 'é a conta' : 'reconhecida'}: ${esc(nomeConta(g.auto))}</span>` : ''}
               </div>
               <div class="lote-conta-escolha">
                 <label class="campo"><span>No site, esta ${g.cartao ? 'fatura é do cartão' : 'conta é'}</span>
