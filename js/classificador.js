@@ -11,8 +11,8 @@
 //
 // "Certeza" é aplicada sozinha na importação; "sugestão" aparece na tela Classificar para
 // confirmar com um clique. Cada confirmação vira histórico e passa a valer como certeza.
-import { normDesc } from './extrato.js?v=20261212185448';
-import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261212185448';
+import { normDesc } from './extrato.js?v=20261213113633';
+import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261213113633';
 
 /* ------------------------------------------------------------ modelo de categorias
    Conjunto inicial (o mesmo que a família já usa): [nome, cor, lado padrão, subcategorias, ícone].
@@ -179,19 +179,18 @@ export function criarClassificador({ classes = [], regras = [], lancamentos = []
   };
 
   /** Classe pelo caminho, a mais específica que existir ("A > B" → "A > B", senão "A"). */
-  function resolver(caminhos) {
+  // Procura só entre as categorias do tipo pedido: "Outros" existe em gasto e em receita.
+  function resolver(caminhos, tipo = 'despesa') {
+    const mapa = porCaminho[tipo];
     for (const cam of caminhos) {
       const [pai, filho] = cam.split(' > ').map(norm);
-      for (const t of ['despesa', 'receita']) {
-        const mapa = porCaminho[t];
-        if (filho && mapa.has(`${pai} > ${filho}`)) return mapa.get(`${pai} > ${filho}`);
-        if (!filho && mapa.has(pai)) return mapa.get(pai);
-      }
+      if (filho && mapa.has(`${pai} > ${filho}`)) return mapa.get(`${pai} > ${filho}`);
+      if (!filho && mapa.has(pai)) return mapa.get(pai);
     }
     // segunda volta: aceita só a categoria principal do primeiro caminho que existir
     for (const cam of caminhos) {
       const pai = norm(cam.split(' > ')[0]);
-      for (const t of ['despesa', 'receita']) if (porCaminho[t].has(pai)) return porCaminho[t].get(pai);
+      if (mapa.has(pai)) return mapa.get(pai);
     }
     return null;
   }
@@ -246,12 +245,12 @@ export function criarClassificador({ classes = [], regras = [], lancamentos = []
     for (const [re, alvo, certo] of tipo === 'receita' ? PALAVRAS_RECEITA : PALAVRAS) {
       if (!re.test(n)) continue;
       const caminhos = Array.isArray(alvo) ? alvo : (alvo[escopoConta] || alvo.pessoal);
-      const c = resolver(caminhos);
+      const c = resolver(caminhos, tipo);
       if (ok(c)) return { classe_id: c.id, escopo: lado(c), por: 'palavra', certeza: !!certo };
     }
     // 6) dinheiro que entra na conta da empresa costuma ser de cliente (só sugestão)
     if (tipo === 'receita' && escopoConta === 'empresa') {
-      const c = resolver(['Serviço > Outros', 'Serviço', 'Clientes e serviços']);
+      const c = resolver(['Serviço > Outros', 'Serviço', 'Clientes e serviços'], 'receita');
       if (ok(c)) return { classe_id: c.id, escopo: 'empresa', por: 'palavra', certeza: false };
     }
     return { classe_id: null, escopo: escopoConta || 'pessoal', por: null, certeza: false };

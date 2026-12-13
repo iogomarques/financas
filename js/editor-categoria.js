@@ -2,7 +2,7 @@
 // Categoria principal: escolhe ícone (com busca) e cor; uma cor já usada por outra categoria fica bloqueada.
 // Subcategoria: só nome, lado e "dentro de"; ícone e cor vêm da principal.
 // `ctx` traz do app.js o estado e as funções de apoio.
-import { GRUPOS_ICONES, CORES_CATEGORIA } from './icones.js?v=20261212185448';
+import { GRUPOS_ICONES, CORES_CATEGORIA } from './icones.js?v=20261213113633';
 
 const LADOS = [['', 'Depende'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']];
 
@@ -36,6 +36,8 @@ export function abrirEditorCategoria(ctx, { classe = null, tipo = 'despesa', pai
     for (const c of S.data.classes) if (!c.pai_id && c.ativo !== false && c.id !== classe?.id && c.cor) m.set(c.cor.toLowerCase(), c.nome);
     return m;
   };
+  // com todas as cores da paleta em uso, deixa repetir uma (senão não daria para criar mais categorias)
+  const paletaCheia = () => { const oc = ocupadas(); return CORES_CATEGORIA.every((c) => oc.has(c)); };
   if (!est.cor || (!editando && ocupadas().has(est.cor.toLowerCase()))) est.cor = CORES_CATEGORIA.find((c) => !ocupadas().has(c)) || CORES_CATEGORIA[0];
   if (!est.icone) est.icone = 'more_horiz';
 
@@ -62,7 +64,7 @@ export function abrirEditorCategoria(ctx, { classe = null, tipo = 'despesa', pai
   };
 
   const desenhar = () => {
-    const oc = ocupadas();
+    const oc = paletaCheia() ? new Map() : ocupadas();
     const pais = raizes();
     dlg.innerHTML = `
       <form>
@@ -87,7 +89,7 @@ export function abrirEditorCategoria(ctx, { classe = null, tipo = 'despesa', pai
                   aria-checked="${est.cor.toLowerCase() === c}" ${dono ? `disabled title="Já usada por ${esc(dono)}" aria-label="Cor já usada por ${esc(dono)}"` : `aria-label="Cor ${c}"`}>${dono ? mi('block') : est.cor.toLowerCase() === c ? mi('check') : ''}</button>`;
               }).join('')}
             </div>
-            <small class="sub">As cores com ${mi('block')} já são de outra categoria: cada categoria tem a sua.</small>
+            <small class="sub">${paletaCheia() ? 'Todas as cores já estão em uso: escolha uma para repetir.' : `As cores com ${mi('block')} já são de outra categoria: cada categoria tem a sua.`}</small>
           </div>`}
           <div class="campo"><span>Lado padrão</span>
             <div class="seg" role="radiogroup">${LADOS.map(([v, t]) => `<label><input type="radio" name="lado" value="${v}" ${est.lado === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
@@ -161,7 +163,7 @@ export function abrirEditorCategoria(ctx, { classe = null, tipo = 'despesa', pai
       // mesmo nome no mesmo lugar (mesma principal ou entre as principais) não pode
       const repetida = ativas().some((c) => c.id !== classe?.id && (c.pai_id || '') === est.pai && normDesc(c.nome) === normDesc(nome));
       if (repetida) { toast(`Já existe "${nome}" ${est.pai ? 'nesta categoria' : 'entre as categorias'}.`, 'erro'); return; }
-      if (!ehSub() && ocupadas().has(est.cor.toLowerCase())) { toast('Essa cor já é de outra categoria. Escolha outra.', 'erro'); return; }
+      if (!ehSub() && !paletaCheia() && ocupadas().has(est.cor.toLowerCase())) { toast('Essa cor já é de outra categoria. Escolha outra.', 'erro'); return; }
       const btn = form.querySelector('[type="submit"]');
       btn.disabled = true; btn.classList.add('ocupado');
       try {

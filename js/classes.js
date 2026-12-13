@@ -3,7 +3,7 @@
 // Separação pessoal × empresa é por LANÇAMENTO (não por conta): a mesma conta pode ter os dois.
 // Ordem para decidir o lado de um lançamento:
 //   1. lado escolhido na regra  →  2. lado padrão da categoria  →  3. o que já estava no lançamento
-import { normDesc } from './extrato.js?v=20261212185448';
+import { normDesc } from './extrato.js?v=20261213113633';
 
 /** Sugestões para começar: [nome, cor, lado padrão ('empresa' | 'pessoal' | null = depende)] */
 export const CLASSES_SUGERIDAS = [
@@ -57,8 +57,8 @@ const COMUNS = new Set('mercado supermercado posto farmacia drogaria padaria res
  */
 export function mesmaLoja(a, b) {
   if (!a.length || !b.length) return false;
-  const juntoA = a[0] + (a[1] || ''), juntoB = b[0] + (b[1] || '');
-  if (a[0] === juntoB || b[0] === juntoA) return true;            // "mercadolivre" × "mercado livre"
+  // "mercadolivre" × "mercado livre": só vale juntando DUAS palavras (com uma só, "posto" × "posto" passaria)
+  if ((b[1] && a[0] === b[0] + b[1]) || (a[1] && b[0] === a[0] + a[1])) return true;
   if (a[0] !== b[0]) return false;
   if (a[1] && b[1] && a[1] === b[1]) return true;                  // duas primeiras palavras iguais
   return a[0].length >= 6 && !COMUNS.has(a[0]);                    // uma palavra distinta basta (ex.: "netflix")

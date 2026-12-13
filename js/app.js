@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261212185448';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261212185448';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261212185448';
-import { lerPlanilha } from './importer.js?v=20261212185448';
-import { normDesc } from './extrato.js?v=20261212185448';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261212185448';
-import { ILUSTRA } from './ilustra.js?v=20261212185448';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261212185448';
-import { CORES_CATEGORIA } from './icones.js?v=20261212185448';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261212185448';
-import { abrirImportacaoLote } from './importar.js?v=20261212185448';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261213113633';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261213113633';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261213113633';
+import { lerPlanilha } from './importer.js?v=20261213113633';
+import { normDesc } from './extrato.js?v=20261213113633';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261213113633';
+import { ILUSTRA } from './ilustra.js?v=20261213113633';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261213113633';
+import { CORES_CATEGORIA } from './icones.js?v=20261213113633';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261213113633';
+import { abrirImportacaoLote } from './importar.js?v=20261213113633';
 
 const app = document.getElementById('app');
 const S = {
@@ -261,6 +261,8 @@ const diasEntre = (a, b) => Math.abs((new Date(a + 'T12:00:00') - new Date(b + '
  * Procura erros comuns nos lançamentos de um mês (ou de todos, sem prefixo).
  * Cada problema: { chave, tipo, titulo, texto, ids, acoes: [{rotulo, fazer}] }
  */
+/** Lado da conta/cartão: 'empresa' (subtipo empresa) ou 'pessoal'. */
+const ladoDaConta = (id) => (S.data.categorias.find((c) => c.id === id)?.subtipo === 'empresa' ? 'empresa' : 'pessoal');
 function conferir(prefixo = '') {
   const doMes = S.data.lancamentos.filter((l) => !prefixo || String(l.data).startsWith(prefixo));
   const ignorados = lerIgnorados();
@@ -301,11 +303,20 @@ function conferir(prefixo = '') {
     }
   }
 
-  // 3) Pagamento de fatura do cartão
-  const comprasCartao = doMes.filter((l) => l.destino === 'despesa' && S.data.categorias.find((c) => c.id === l.categoria_id)?.tipo === 'credito');
+  // 3) Pagamento de fatura do cartão: confere se há compras de cartão do MESMO lado (pessoal/empresa)
+  // no mês do pagamento ou no anterior (a fatura fecha num mês e vence no outro) — nunca em todos os meses juntos.
+  const ehCartao = (id) => S.data.categorias.find((c) => c.id === id)?.tipo === 'credito';
+  const mesesCartao = new Set(S.data.lancamentos.filter((l) => l.destino === 'despesa' && ehCartao(l.categoria_id))
+    .map((l) => `${ladoDaConta(l.categoria_id)}|${String(l.data).slice(0, 7)}`));
+  const temComprasCartao = (l) => {
+    const [a, m] = String(l.data).split('-').map(Number);
+    const ant = anterior(a, m);
+    return [`${a}-${pad2(m)}`, `${ant.ano}-${pad2(ant.mes)}`].some((k) => mesesCartao.has(`${ladoDaConta(l.categoria_id)}|${k}`));
+  };
   for (const l of doMes) {
     if (detectarTransferencia(l.descricao, []) !== 'fatura') continue;
-    if (l.destino === 'despesa' && comprasCartao.length && !comprasCartao.includes(l)) {
+    const comCompras = temComprasCartao(l);
+    if (l.destino === 'despesa' && comCompras && !ehCartao(l.categoria_id)) {
       problemas.push({
         chave: `fatura2x:${l.id}`, tipo: 'duplicado',
         titulo: `Fatura contada duas vezes: ${fmtBRL(l.valor)}`,
@@ -313,7 +324,7 @@ function conferir(prefixo = '') {
         ids: [l.id],
         acoes: [{ rotulo: 'Pagamento é transferência', fazer: () => virarTransferencia([l.id]) }],
       });
-    } else if (l.destino === 'transferencia' && !comprasCartao.length) {
+    } else if (l.destino === 'transferencia' && !comCompras && !ehCartao(l.categoria_id)) { // crédito no próprio cartão não indica compras faltando
       problemas.push({
         chave: `fatura0:${l.id}`, tipo: 'aviso',
         titulo: `Fatura paga sem as compras do cartão: ${fmtBRL(l.valor)}`,
@@ -366,7 +377,9 @@ async function virarTransferencia(ids) {
 }
 async function faturaComoGasto(id) {
   const l = S.data.lancamentos.find((x) => x.id === id);
-  let classe = S.data.classes.find((c) => normDesc(c.nome).startsWith('fatura do cartao'));
+  const ativa = (c) => c.ativo !== false && c.tipo !== 'receita';
+  let classe = S.data.classes.find((c) => ativa(c) && !c.pai_id && normDesc(c.nome) === 'cartoes de credito') // a do modelo da família
+    || S.data.classes.find((c) => ativa(c) && normDesc(c.nome).startsWith('fatura do cartao'));
   if (!classe) {
     classe = await S.store.saveClasse({ perfil_id: S.perfilId, nome: 'Fatura do cartão (sem detalhe)', cor: '#475569', ordem: S.data.classes.length + 1, ativo: true, escopo_padrao: null });
     S.data.classes.push(classe);
@@ -535,7 +548,7 @@ const LOGO_SVG = `<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512
 const LOGO = (tam = '') => `<i class="logo-mq ${tam}">${LOGO_SVG}</i>`;
 
 function rota() {
-  const h = location.hash.replace(/^#\/?/, '').split('/');
+  const h = location.hash.replace(/^#\/?/, '').split('#')[0].split('/'); // ignora um "#trecho" extra no fim
   if (h[0] === 'ano') return { view: 'ano', ano: Number(h[1]) || anoAtual(), aba: h[2] === 'planilha' ? 'planilha' : 'resumo' };
   if (h[0] === 'ajustes') return { view: 'ajustes' };
   if (h[0] === 'ajuda') return { view: 'ajuda' };
@@ -765,7 +778,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function instalarIndicadorRede() {
   if (window.__indicadorRede) return;
   window.__indicadorRede = true;
-  let abertos = 0, botao = null, quando = 0, t;
+  let abertos = 0, botao = null, marcado = null, quando = 0, t, tFim;
   const barra = document.createElement('div');
   barra.className = 'carregando-topo';
   barra.setAttribute('aria-hidden', 'true');
@@ -775,22 +788,31 @@ function instalarIndicadorRede() {
     if (b) { botao = b; quando = Date.now(); }
   }, true);
   const ligar = () => {
-    clearTimeout(t);
+    clearTimeout(t); clearTimeout(tFim);
     t = setTimeout(() => {
       if (abertos <= 0) return;
       barra.classList.add('on');
-      if (botao?.isConnected && Date.now() - quando < 3000) botao.classList.add('ocupado');
+      // botão já ocupado = a própria ação (ex.: gravação em lote) cuida dele
+      if (!marcado && botao?.isConnected && !botao.classList.contains('ocupado') && Date.now() - quando < 3000) { marcado = botao; marcado.classList.add('ocupado'); }
     }, 120);
   };
+  // Espera um pouco antes de apagar: em ações que gravam item por item, o próximo pedido sai logo em seguida
+  // e o botão continua ocupado até o fim. Só tira o "ocupado" que este indicador pôs (outros botões cuidam do seu).
   const desligar = () => {
     if (abertos > 0) return;
-    clearTimeout(t);
-    barra.classList.remove('on');
-    document.querySelectorAll('.ocupado').forEach((b) => b.classList.remove('ocupado'));
-    botao = null;
+    clearTimeout(tFim);
+    tFim = setTimeout(() => {
+      if (abertos > 0) return;
+      clearTimeout(t);
+      barra.classList.remove('on');
+      marcado?.classList.remove('ocupado');
+      marcado = null; botao = null;
+    }, 300);
   };
   const original = window.fetch.bind(window);
   window.fetch = (...args) => {
+    // a conferência de versão nova roda sozinha em segundo plano: não mostra carregando nem trava botão
+    if (String(args[0]?.url || args[0]).includes('?nv=')) return original(...args);
     abertos += 1; ligar();
     return original(...args).finally(() => { abertos -= 1; desligar(); });
   };
@@ -1233,7 +1255,6 @@ const PALETA = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#06b6d4'
 /** Cor de um cartão/conta nos gráficos e bolinhas: a do modelo escolhido (sempre visível no claro e no escuro); sem modelo, uma da paleta. */
 const corCat = (cat) => (cat?.estilo && ESTILOS[cat.estilo]?.cor) || PALETA[Math.max(0, cats().findIndex((c) => c.id === cat.id)) % PALETA.length];
 const anterior = (ano, mes) => (mes === 1 ? { ano: ano - 1, mes: 12 } : { ano, mes: mes - 1 });
-const proximo = (ano, mes) => (mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 });
 const seguinte = (ano, mes) => (mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 });
 
 /** "↑ 12% vs out" — menorMelhor: para despesas, subir é ruim (vermelho). */
@@ -1307,7 +1328,7 @@ function renderMes(main, ano, mes) {
         <ol class="checklist">
           ${ehControle() ? `
             ${passo(temCats, 'Cadastrar as contas e cartões', 'Ex.: "Santander pessoal", "Santander Empresas", "Cartão Santander".', '<a class="btn" href="#/ajustes">Abrir Ajustes</a>')}
-            ${passo(S.data.classes.length > 0, 'Criar as categorias de gasto', 'Funcionários, Fornecedores, Mercado… Comece pelas sugeridas.', '<a class="btn" href="#/ajustes#classes">Categorias</a>')}
+            ${passo(S.data.classes.length > 0, 'Criar as categorias de gasto', 'Funcionários, Fornecedores, Mercado… Comece pelas sugeridas.', '<a class="btn" href="#/categorias">Categorias</a>')}
             ${passo(false, 'Importar os extratos', 'Os PDFs do extrato ou da fatura (ou OFX/CSV) — pode mandar vários de uma vez. Depois é só confirmar as categorias.', '<button class="btn primario" data-a="importar-mes">Importar extratos</button>')}`
           : `
             ${passo(temCats, 'Cadastrar contas e cartões', 'Um item para cada cartão de crédito e um para o débito (as colunas da sua planilha).', '<a class="btn" href="#/ajustes">Abrir Ajustes</a>')}
@@ -1839,7 +1860,7 @@ function renderCalendario(main, ano, mes) {
       barras = ls.slice(0, 3).map((l) => `<span class="cal-barra" style="--cor:${TIPOS_CAL[tipoCal(l)].cor}" title="${esc(l.descricao)}: ${fmtBRL(l.valor)}">${esc(l.descricao)}</span>`).join('')
         + (ls.length > 3 ? `<span class="cal-mais">+${ls.length - 3}</span>` : '');
     }
-    const mk = (marcas.get(iso) || []).map((t) => `<span class="cal-marca" title="${esc(t)}">${t.startsWith('Vence') ? '⏰' : '🔒'} ${esc(t.replace(/^(Fecha a fatura|Vence a fatura) /, ''))}</span>`).join('');
+    const mk = (marcas.get(iso) || []).map((t) => `<span class="cal-marca" title="${esc(t)}">${mi(t.startsWith('Vence') ? 'schedule' : 'lock', 'mi-txt')} ${esc(t.replace(/^(Fecha a fatura|Vence a fatura) /, ''))}</span>`).join('');
     const pontos = Object.keys(TIPOS_CAL).filter((t) => ls.some((l) => tipoCal(l) === t)).map((t) => `<i style="background:${TIPOS_CAL[t].cor}"></i>`).join('') + (marcas.has(iso) ? '<i class="marca"></i>' : '');
     return `<button class="cal-dia ${fora ? 'fora' : ''} ${iso === hoje ? 'hoje' : ''} ${iso === sel ? 'sel' : ''}" data-dia="${iso}" ${fora ? 'tabindex="-1"' : ''}>
       <span class="cal-num">${d.getDate()}</span>
@@ -1876,7 +1897,7 @@ function renderCalendario(main, ano, mes) {
       <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-roxo)">${mi('receipt_long')}</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)}</small>` : ''}</div></div>
     </section>
     <div class="cal-legenda">${Object.values(TIPOS_CAL).map((t) => `<span><i style="background:${t.cor}"></i>${t.nome}</span>`).join('')}
-      <span>⏰ vencimento · 🔒 fechamento da fatura</span></div>
+      <span>${mi('schedule', 'mi-txt')} vencimento · ${mi('lock', 'mi-txt')} fechamento da fatura</span></div>
     <section class="card cal-card">
       <div class="cal-semana">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => `<span>${d}</span>`).join('')}</div>
       <div class="cal-grade">${Array.from({ length: totalCelulas }, (_, i) => celula(i)).join('')}</div>
@@ -1884,7 +1905,7 @@ function renderCalendario(main, ano, mes) {
     <section class="card">
       ${tituloCard(`${['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][dSel.getDay()]}, ${dSel.getDate()} de ${MESES[dSel.getMonth()].toLowerCase()}`,
         lsSel.length ? `${lsSel.length} ${lsSel.length === 1 ? 'movimentação' : 'movimentações'} · entrou ${fmtBRL(entSel)} · saiu ${fmtBRL(saiSel)}` : 'Nada neste dia.', 'calendario')}
-      ${(marcas.get(sel) || []).map((t) => `<p class="hint">${t.startsWith('Vence') ? '⏰' : '🔒'} ${esc(t)}</p>`).join('')}
+      ${(marcas.get(sel) || []).map((t) => `<p class="hint">${mi(t.startsWith('Vence') ? 'schedule' : 'lock', 'mi-txt')} ${esc(t)}</p>`).join('')}
       ${lsSel.map((l) => {
         const entrada = sentidoDe(l) === 'entrada';
         const c = contaPorId(l.categoria_id);
@@ -2243,6 +2264,9 @@ function avisosDoMes(ano, mes, t, tAnt) {
     if (f.status === 'vencida') {
       avisos.push({ tom: 'alerta', img: 'cartoes', ordem: 0, link: `#/cartoes${sm}/${c.id}`,
         txt: `<b>Fatura do ${nome} sem pagamento encontrado.</b> Venceu dia ${fmtDia(f.venc)}: ${fmtBRL(f.total)}. Se já pagou, importe o extrato da conta que pagou ou abra a fatura e toque em "Marcar como paga".` });
+    } else if (f.status === 'parcial' && dias < 0) {
+      avisos.push({ tom: 'alerta', img: 'cartoes', ordem: 0, link: `#/cartoes${sm}/${c.id}`,
+        txt: `<b>Fatura do ${nome} paga em parte.</b> Venceu dia ${fmtDia(f.venc)}: pagos ${fmtBRL(f.valorPago)} de ${fmtBRL(f.total)}. Se pagou o resto, importe o extrato da conta que pagou ou abra a fatura e toque em "Marcar como paga".` });
     } else if (f.status !== 'paga' && dias >= 0 && dias <= 10) {
       avisos.push({ tom: dias <= 3 ? 'alerta' : 'info', img: 'cartoes', ordem: 1, link: `#/cartoes${sm}/${c.id}`,
         txt: `<b>Fatura do ${nome} vence ${dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`}</b> (dia ${fmtDia(f.venc)}): ${fmtBRL(f.total)}.` });
@@ -2322,7 +2346,7 @@ function blocoPrimeirosPassos() {
     [true, 'Entrar no site', 'Feito! Sua conta já está pronta.', ''],
     [temContas, 'Cadastrar as contas do banco', 'Ex.: "Santander pessoal" e "Santander Empresas".', '<a class="btn" href="#/ajustes">Cadastrar contas</a>'],
     [temCartoes, 'Cadastrar os cartões de crédito', 'Com o dia de fechamento e de vencimento da fatura.', '<a class="btn" href="#/ajustes">Cadastrar cartões</a>'],
-    [temClasses, 'Escolher as categorias de gasto', 'Comece pelas sugeridas; dá para mudar depois.', '<a class="btn" href="#/ajustes#classes">Categorias</a>'],
+    [temClasses, 'Escolher as categorias de gasto', 'Comece pelas sugeridas; dá para mudar depois.', '<a class="btn" href="#/categorias">Categorias</a>'],
     [false, 'Importar o primeiro extrato', 'O PDF do extrato da conta ou da fatura do cartão. O site lê e organiza.', '<button class="btn primario" data-a="importar-mes">Importar extratos</button>'],
   ];
   const feitos = passos.filter((p) => p[0]).length;
@@ -3155,11 +3179,13 @@ const diaNoMes = (ano, mes, d) => new Date(ano, mes - 1, Math.min(d, new Date(an
 const somaValores = (ls) => ls.reduce((s, l) => s + l.valor, 0);
 /** Lançamento que é o pagamento da fatura do cartão ("PAGAMENTO DE FATURA", "DEB AUTOM DE FATURA",
     "PAGAMENTO CARTAO CREDITO", "DEBITO AUT. FAT.CARTAO") e não um estorno de compra. */
-const ehPagamentoFatura = (l) => /(pagamento|pagto|pgto|deb\.? ?autom?\.?|debito aut\.?) ?(de |da )?(fatura|fat\.? ?cartao|cartao)|pagamento recebido|pagamento cartao/.test(normDesc(l.descricao || ''));
+const ehPagamentoFatura = (l) => /(pagamento|pagto|pgto|deb\.? ?autom?\.?|debito aut\.?) ?(de |da )?(fatura|fat\.? ?cartao|cartao)|pagamento recebido|pagamento cartao/.test(normDesc(l.descricao || ''))
+  || detectarTransferencia(l.descricao || '', []) === 'fatura'; // mesmas grafias que a importação trata como fatura ("PAG FAT", "FATURA DO CARTAO")
 const STATUS_FATURA = {
   aberta: { nome: 'Aberta', cls: '' },
   fechada: { nome: 'Fechada · a pagar', cls: 'aviso' },
   paga: { nome: 'Paga', cls: 'pos' },
+  parcial: { nome: 'Paga em parte', cls: 'aviso' },
   vencida: { nome: 'Pagamento não encontrado', cls: 'aviso' },
   vazia: { nome: 'Sem compras', cls: '' },
 };
@@ -3184,9 +3210,9 @@ function faturaDoMes(cat, ano, mes) {
   // Estornos e créditos no cartão (mesmo os que entraram como transferência) abatem a fatura; o pagamento dela não.
   const estornos = doCartao.filter((l) => l.destino !== 'despesa' && sentidoDe(l) === 'entrada' && !ehPagamentoFatura(l));
   const total = round2(somaValores(compras) - somaValores(estornos));
-  // Pagamento: qualquer pagamento de fatura depois do fechamento e até o próximo fechamento
-  // (o banco fecha em dia útil e às vezes se paga em duas vezes ou com atraso, então não exige o valor exato).
-  const pm = proximo(fm.ano, fm.mes);
+  // Pagamento: pagamentos de fatura depois do fechamento e até o próximo fechamento
+  // (o banco fecha em dia útil e às vezes se paga em duas vezes ou com atraso). Só fica "Paga" quando a soma cobre o total.
+  const pm = seguinte(fm.ano, fm.mes);
   const pf2 = diaNoMes(pm.ano, pm.mes, F);
   const janIni = fim, janFim = isoDe(pf2);
   const naJanela = (l) => l.data > janIni && l.data <= janFim;
@@ -3194,13 +3220,17 @@ function faturaDoMes(cat, ano, mes) {
   const empresa = (c) => c?.subtipo === 'empresa';
   const mesmoLado = (l) => empresa(S.data.categorias.find((c) => c.id === l.categoria_id)) === empresa(cat);
   const pagtosCartao = S.data.lancamentos.filter((l) => naJanela(l) && l.categoria_id === cat.id && sentidoDe(l) === 'entrada' && ehPagamentoFatura(l));
+  // Com outro cartão do mesmo lado, o pagamento de cada um é separado: aí só vale o pagamento com o valor desta fatura.
+  const outroDoLado = S.data.categorias.some((c) => c.id !== cat.id && c.tipo === 'credito' && c.ativo !== false && empresa(c) === empresa(cat));
+  const tolerancia = Math.max(1, total * 0.005);
+  const valorDaFatura = (l) => total > 0 && Math.abs(l.valor - total) <= tolerancia;
   const pagtosConta = S.data.lancamentos.filter((l) => naJanela(l) && l.categoria_id !== cat.id && sentidoDe(l) === 'saida' && l.destino === 'transferencia'
-    && ((ehPagamentoFatura(l) && mesmoLado(l)) || (total > 0 && Math.abs(l.valor - total) <= Math.max(1, total * 0.005))));
+    && ((!outroDoLado && ehPagamentoFatura(l) && mesmoLado(l)) || valorDaFatura(l)));
   const valorPago = round2(somaValores(pagtosCartao.length ? pagtosCartao : pagtosConta));
   const manual = (cat.faturas_pagas || []).includes(`${ano}-${pad2(mes)}`);
-  const pago = total > 0 && (manual || valorPago > 0);
+  const pago = total > 0 && (manual || valorPago >= total - tolerancia); // pagamento parcial não é fatura paga
   const hoje = isoHoje();
-  const status = hoje <= fim ? 'aberta' : total <= 0 ? 'vazia' : pago ? 'paga' : hoje <= vencIso ? 'fechada' : 'vencida';
+  const status = hoje <= fim ? 'aberta' : total <= 0 ? 'vazia' : pago ? 'paga' : valorPago > 0 ? 'parcial' : hoje <= vencIso ? 'fechada' : 'vencida';
   return { ini, fim, venc: vencIso, compras, total, pago, valorPago, manual, status, ano, mes };
 }
 
@@ -3226,7 +3256,7 @@ function limiteCartao(cat) {
   for (let i = 0; i < 2; i++) {
     ({ ano, mes } = anterior(ano, mes));
     const f = faturaDoMes(cat, ano, mes);
-    if (f && !f.pago && f.total > 0) usado += f.total;
+    if (f && !f.pago && f.total > 0) usado += Math.max(0, f.total - f.valorPago); // paga em parte: só o que falta
   }
   usado = round2(usado);
   return { limite, usado, disponivel: round2(limite - usado), pct: Math.min(100, (usado / limite) * 100), aberta };
@@ -3256,7 +3286,7 @@ function tileCartao({ c, f, lim }, ano, mes, { detalhe = false } = {}) {
     const disp = limite ? limite - emAberto : null;
     const pct = limite ? Math.min(100, Math.round((emAberto / limite) * 100)) : 0;
     const st = f ? f.status : null;
-    const tag = { paga: ['ok', `${ICON.check} Paga`], fechada: ['ruim', `${ICON.cadeado} Fechada`], vencida: ['ruim', `${ICON.pendente} Não paga`], aberta: ['', 'Aberta'], vazia: ['', 'Sem compras'] }[st] || ['', ''];
+    const tag = { paga: ['ok', `${ICON.check} Paga`], fechada: ['ruim', `${ICON.cadeado} Fechada`], vencida: ['ruim', `${ICON.pendente} Não paga`], parcial: ['ruim', `${ICON.pendente} Paga em parte`], aberta: ['', 'Aberta'], vazia: ['', 'Sem compras'] }[st] || ['', ''];
     return `<article class="card mf-cartao ${detalhe ? 'detalhe' : ''}" ${detalhe ? '' : `data-cartao="${c.id}" tabindex="0" role="link" aria-label="Abrir ${esc(c.banco || c.nome)}"`}>
       <header class="mf-cartao-cab">${miniCartao(c)}
         <div class="mf-cartao-nome"><b>${esc(c.banco || c.nome)}${c.banco && c.nome ? ` ${esc(c.nome)}` : ''}</b><small>${c.titular ? esc(c.titular) : 'Cartão de crédito'}</small></div>
@@ -4337,7 +4367,7 @@ function abrirFatura(cat, ano, mes) {
       <div><dt>Pendentes</dt><dd style="color:var(--amarelo)">${fmtBRL(f.total - efetivadas)}</dd></div>
       <div class="destaque"><dt>Fatura</dt><dd>${fmtBRL(f.total)}</dd></div>
       <div><dt>Compras de</dt><dd>${fmtDia(f.ini)} a ${fmtDia(f.fim)} · vence ${fmtDia(f.venc)}</dd></div>
-      <div><dt>Situação</dt><dd>${STATUS_FATURA[f.status].nome}${f.status === 'paga' ? (f.manual ? ' (marcada por você)' : f.valorPago ? ` · ${fmtBRL(f.valorPago)} pagos` : '') : ''}</dd></div>
+      <div><dt>Situação</dt><dd>${STATUS_FATURA[f.status].nome}${f.status === 'paga' ? (f.manual ? ' (marcada por você)' : f.valorPago ? ` · ${fmtBRL(f.valorPago)} pagos` : '') : f.status === 'parcial' ? ` · ${fmtBRL(f.valorPago)} de ${fmtBRL(f.total)}` : ''}</dd></div>
     </dl>
     ${f.status !== 'aberta' && f.status !== 'vazia' && (!f.pago || f.manual) ? `<div class="acoes" style="margin-top:12px">
       <button type="button" class="btn ${f.manual ? '' : 'primario'}" data-a="marcar-paga">${mi(f.manual ? 'undo' : 'check')}<span>${f.manual ? 'Desmarcar como paga' : 'Marcar como paga'}</span></button>
@@ -4597,14 +4627,14 @@ function cardSemClasses(tipo = 'despesa') {
     ? `<section class="card destaque-acao">
     <h2>Crie as categorias de receita</h2>
     <p class="sub">Dizem <b>de onde veio</b> o dinheiro: Serviço, Locação, Rendimentos… Comece com o modelo e ajuste depois.</p>
-    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="receita">Usar o modelo de receitas</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
+    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="receita">Usar o modelo de receitas</button><a class="btn" href="#/categorias/${mesPadrao().ano}/${mesPadrao().mes}/receitas">Criar as minhas</a></div>
   </section>`
     : `<section class="card destaque-acao">
     <h2>Crie as categorias de gasto</h2>
     <p class="sub">Categorias dizem <b>com o quê</b> o dinheiro foi gasto, independente da conta. O modelo da família já vem com
       13 categorias e as subcategorias (Moradia/Família › Luz, Mercado…; Pagamentos Funcionários › cada pessoa; Fornecedores › cada empresa).
       Com elas o site já reconhece muitos gastos sozinho. Dá para editar depois.</p>
-    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="despesa">Usar o modelo da família</button><a class="btn" href="#/ajustes">Criar as minhas</a></div>
+    <div class="acoes"><button class="btn primario" data-a="sugeridas" data-tipo="despesa">Usar o modelo da família</button><a class="btn" href="#/categorias">Criar as minhas</a></div>
   </section>`;
 }
 /**
@@ -4703,8 +4733,8 @@ function abrirModeloFamilia() {
         S.data.categorias.push(await S.store.saveCategoria({ perfil_id: S.perfilId, ...x.m, ordem: ++ordem, ativo: true }));
         contas++;
       }
-      toast([cats && `${cats} categorias e subcategorias criadas`, contas && `${contas} ${contas === 1 ? 'conta/cartão criado' : 'contas e cartões criados'}`,
-        ajustadas && `${ajustadas} ${ajustadas === 1 ? 'categoria ganhou' : 'categorias ganharam'} ícone e cor`].filter(Boolean).join(' · ') + '.');
+      toast(([cats && `${cats} categorias e subcategorias criadas`, contas && `${contas} ${contas === 1 ? 'conta/cartão criado' : 'contas e cartões criados'}`,
+        ajustadas && `${ajustadas} ${ajustadas === 1 ? 'categoria ganhou' : 'categorias ganharam'} ícone e cor`].filter(Boolean).join(' · ') || 'Nada a criar: nada marcado ou já existia tudo') + '.');
       fechar(); render();
     } catch (ex) { toast(ex.message, 'erro'); btn.disabled = false; btn.classList.remove('ocupado'); }
   });
@@ -4786,7 +4816,7 @@ function renderClassificar(main, ano, mes) {
   const cl = arvoreClasses(tipo);
   // a ordem dos atalhos fica fixa enquanto a tela está aberta (senão o número de cada categoria mudaria a cada clique)
   const memo = S.classRapidas || (S.classRapidas = {});
-  const ids = (memo[tipo] || []).filter((id) => classePorId(id));
+  const ids = (memo[tipo] || []).filter((id) => classePorId(id) && classePorId(id).ativo !== false); // arquivada sai dos atalhos
   if (ids.length < 8) for (const c of classesMaisUsadas(tipo)) if (ids.length < 8 && !ids.includes(c.id)) ids.push(c.id);
   memo[tipo] = ids;
   const rapidas = ids.map(classePorId);
@@ -4820,7 +4850,7 @@ function renderClassificar(main, ano, mes) {
       <div class="progresso grande"><span style="width:${pct}%"></span></div>
       ${outros.size ? `<p class="hint">Outros meses com ${nomeItem(2)} sem categoria:
         ${[...outros.entries()].sort().map(([k, n]) => { const [a, m] = k.split('-').map(Number); return `<a href="#/classificar/${a}/${m}">${MESES_CURTO[m - 1]}/${String(a).slice(2)} (${n})</a>`; }).join(' · ')}</p>` : ''}
-      ${pendTodos.length ? `<p class="hint class-teclas">${mi('keyboard')} Rápido: clique num grupo e use <kbd>Enter</kbd> para confirmar a sugestão, <kbd>1</kbd>–<kbd>${Math.max(1, rapidas.length)}</kbd> para as categorias mais usadas,
+      ${pendTodos.length ? `<p class="hint class-teclas">${mi('keyboard')} Rápido: clique num grupo e use <kbd>Enter</kbd> para confirmar a sugestão, ${rapidas.length ? `<kbd>1</kbd>${rapidas.length > 1 ? `–<kbd>${rapidas.length}</kbd>` : ''} para as categorias mais usadas, ` : ''}
         <kbd>/</kbd> para buscar categoria e <kbd>P</kbd> para pular.</p>` : ''}
     </section>
 
@@ -4864,7 +4894,7 @@ function renderClassificar(main, ano, mes) {
         <div class="chips chips-achadas" data-achadas hidden></div>
         <details class="class-todas" ${g.sug || rapidas.length ? '' : 'open'}><summary>Todas as categorias</summary>
         ${(() => {
-          // Só as categorias principais; as subcategorias abrem ao clicar (a da sugestão já vem aberta)
+          // Só as categorias principais; as subcategorias abrem ao clicar (a categoria da sugestão fica destacada)
           const raizes = cl.filter((c) => !c.nivel);
           const subsDe = (r) => cl.filter((c) => c.nivel && c.pai_id === r.id);
           const sugRaiz = g.sug ? (classePorId(g.sug.classe_id)?.pai_id || g.sug.classe_id) : null;
@@ -4902,17 +4932,26 @@ function renderClassificar(main, ano, mes) {
   }));
   main.querySelector('[data-a="mais-grupos"]')?.addEventListener('click', () => { S.classLimite = limite + 20; render(); });
   main.querySelector('[data-a="despular"]')?.addEventListener('click', (e) => { e.preventDefault(); pulados.clear(); render(); });
-  main.querySelector('[data-a="aplicar-regras"]').addEventListener('click', async () => {
+  main.querySelector('[data-a="aplicar-regras"]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
     // só regras de categorias do tipo certo (gasto para despesa, receita para receita)
     const regrasTipo = S.data.regras.filter((r) => classePorId(r.classe_id) && tipoDaClasse(classePorId(r.classe_id)) === tipo);
     const alvo = pendentesDe(S.data.lancamentos).map((l) => ({ l, r: regraPara(l.descricao, regrasTipo) })).filter((x) => x.r);
     if (!alvo.length) { toast(`Nenhum${tipo === 'receita' ? 'a receita' : ' gasto'} sem categoria combina com as regras salvas.`); return; }
+    // um envio por (categoria, lado) em vez de um por lançamento
+    const grupos = new Map();
+    for (const { l, r } of alvo) {
+      const k = `${r.classe_id}|${r.escopo || ''}`;
+      if (!grupos.has(k)) grupos.set(k, { classe: r.classe_id, escopo: r.escopo || null, ids: [] });
+      grupos.get(k).ids.push(l.id);
+    }
+    b.disabled = true; b.classList.add('ocupado');
     try {
-      for (const { l, r } of alvo) await classificar([l.id], r.classe_id, r.escopo || null, null);
+      for (const g of grupos.values()) await classificar(g.ids, g.classe, g.escopo, null);
       const extra = await aplicarAprendizado();
       toast(`${alvo.length} ${nomeItem(alvo.length)} classificados pelas regras${textoAprendeu(extra)}.`);
       render();
-    } catch (e) { toast(e.message, 'erro'); }
+    } catch (ex) { b.disabled = false; b.classList.remove('ocupado'); toast(ex.message, 'erro'); }
   });
   main.querySelector('[data-a="confirmar-todas"]')?.addEventListener('click', async (e) => {
     const b = e.currentTarget;
@@ -5374,7 +5413,7 @@ function renderAnoResumo(main, ano) {
         </dl>
         <div class="progresso"><span style="width:${pctMeta}%"></span></div>
         <dl class="lista">
-          <div><dt>Rendimento / outras entradas</dt><dd>${fmtBRL(st.totalRendimento)}</dd></div>
+          <div><dt>Rendimento dos investimentos</dt><dd>${fmtBRL(st.totalRendimento)}</dd></div>
           <div><dt>Reserva esperada (${p.meses_reserva}× receita média)</dt><dd>${fmtBRL(st.reservaEsperada)}</dd></div>
         </dl>
       </section>
@@ -5490,7 +5529,7 @@ function renderAnoPlanilha(main, ano) {
                 ${tdF(l.receita, f.receita)}
                 ${colunas.map((cat) => tdF(l.desp[cat.id], f['cat:' + cat.id])).join('')}
                 ${td(l.totalDesp, false, true)}${td(l.saldoMes, true, true)}
-                ${tdF(l.investimento, f.investimento)}${tdF(l.rendimento, f.rendimento)}${tdF(l.cashback, f.cashback)}${tdF(l.outrasRendas, f.outras_rendas)}${tiposRenda().map((t) => tdF(l.rendas?.[t.id] ?? null, f['renda:' + t.id])).join('')}${tdF(l.saldoIni, f.saldo_inicial)}
+                ${l.investirSobra && l.investimentoSobra !== null ? `<td title="Direto ${fmtBRL(l.investimentoDireto ?? 0)} + o que sobrou ${fmtBRL(l.investimentoSobra)}">${fmtNum(l.investimento)}<i class="fx">+sobra</i></td>` : tdF(l.investimento, f.investimento)}${tdF(l.rendimento, f.rendimento)}${tdF(l.cashback, f.cashback)}${tdF(l.outrasRendas, f.outras_rendas)}${tiposRenda().map((t) => tdF(l.rendas?.[t.id] ?? null, f['renda:' + t.id])).join('')}${tdF(l.saldoIni, f.saldo_inicial)}
                 ${td(l.saldoFin, false, true)}${td(l.resultado, true, true)}
               </tr>`;
             }).join('')}
@@ -5646,7 +5685,11 @@ async function abrirEditor(ano, mes) {
   const fechar = () => { dlg.close(); dlg.remove(); };
 
   function ler() {
-    const out = { perfil_id: S.perfilId, ano, mes, despesas: {}, rendas: {}, formulas: {}, observacao: form.observacao.value.trim() || null };
+    // valores de tipos de rendimento apagados não aparecem no formulário, mas continuam guardados no mês
+    const ativosRenda = new Set(tiposRenda().map((t) => t.id));
+    const rendasGuardadas = Object.fromEntries(Object.entries(rec.rendas || {}).filter(([id]) => !ativosRenda.has(id)));
+    const out = { perfil_id: S.perfilId, ano, mes, despesas: {}, rendas: rendasGuardadas, formulas: {}, observacao: form.observacao.value.trim() || null };
+    for (const id of Object.keys(rendasGuardadas)) if (rec.formulas?.['renda:' + id]) out.formulas['renda:' + id] = rec.formulas['renda:' + id];
     let erro = null;
     // Campos travados (vindos dos lançamentos) não são salvos no mês
     out.investir_sobra = !!form.investir_sobra?.checked;
@@ -5679,12 +5722,13 @@ async function abrirEditor(ano, mes) {
     const receita = autoVal('receita') ?? out.receita;
     const saldo = total === null ? null : (receita ?? 0) - total;
     const fin = prox?.saldo_inicial ?? null;
+    const invDireto = autoVal('investimento') ?? out.investimento ?? 0; // o investimento pode vir dos lançamentos (campo travado)
     const res = out.saldo_inicial !== null && out.saldo_inicial !== undefined && fin !== null ? fin - out.saldo_inicial : null;
     dlg.querySelector('.resumo-mes').innerHTML = `
       <div><span>Total despesas</span><strong>${fmtBRL(total)}</strong></div>
       <div><span>Saldo do mês</span><strong class="${cls(saldo)}">${fmtBRL(saldo)}</strong></div>
       <div><span>Resultado saldo</span><strong class="${cls(res)}">${res === null ? '—' : fmtBRL(res)}</strong></div>
-      ${out.investir_sobra ? `<div><span>Investido no mês (direto + sobra)</span><strong>${saldo === null ? '—' : fmtBRL((out.investimento ?? 0) + Math.max(0, saldo - (out.investimento ?? 0)))}</strong></div>` : ''}`;
+      ${out.investir_sobra ? `<div><span>Investido no mês (direto + sobra)</span><strong>${saldo === null ? '—' : fmtBRL(invDireto + Math.max(0, saldo - invDireto))}</strong></div>` : ''}`;
   }
 
   form.addEventListener('input', atualizarResumo);
@@ -5704,8 +5748,9 @@ async function abrirEditor(ano, mes) {
     const btn = form.querySelector('[type="submit"]');
     btn.disabled = true;
     try {
-      if (!mesTemDados(out) && !out.observacao) {
-        if (mesTemDados(rec) || rec.observacao) await S.store.deleteMes(S.perfilId, ano, mes);
+      // "investir o que sobrar" sozinho também é dado do mês (ex.: mês todo vindo dos lançamentos)
+      if (!mesTemDados(out) && !out.observacao && !out.investir_sobra) {
+        if (mesTemDados(rec) || rec.observacao || rec.investir_sobra) await S.store.deleteMes(S.perfilId, ano, mes); // inclui mês que só guardava "investir sobra"
         S.data.meses = S.data.meses.filter((m) => !(m.ano === ano && m.mes === mes));
       } else {
         const salvo = await S.store.saveMes(out);
@@ -5757,13 +5802,14 @@ async function abrirEditor(ano, mes) {
 
 /* ============================================================== ajuda */
 const GLOSSARIO = [
-  ['Receita', 'Todo o dinheiro que entrou no mês: salário, pró-labore, faturamento, vendas. Se vier de vários lugares, some com =: =2500+800.'],
+  ['Receita', 'Todo o dinheiro que entrou no mês: salário, pró-labore, faturamento, venda de produto, venda de item usado, Pix recebido. Se vier de vários lugares, digite a conta direto, sem "=": 2500+800.'],
   ['Débito / conta', 'Gastos pagos direto da conta: Pix, boleto, débito, transferências. Pode ter mais de uma categoria de débito (ex.: "Débito pessoal", "Funcionários").'],
   ['Crédito (cartões)', 'O valor da fatura de cada cartão no mês. Cada cartão é uma categoria: "Crédito Iogo", "Cartão empresa"...'],
   ['Total de despesas', 'Débito + todos os cartões. Calculado sozinho.'],
   ['Sobra do mês (saldo do mês)', 'Receita − despesas. Verde: sobrou dinheiro. Vermelho: gastou mais do que entrou.'],
-  ['Investimento', 'Quanto foi guardado/investido no mês.'],
-  ['Rendimento / outras entradas', 'Rendimento dos investimentos ou dinheiro extra que não é receita (reembolso, venda de algo). Anote a origem em Observação.'],
+  ['Investimento', 'Quanto foi guardado/investido no mês de propósito (investimento direto).'],
+  ['Investir o que sobrar', 'Marcado no mês, o que sobra (receita − despesas − investimento direto) também conta como investido, somado ao direto.'],
+  ['Entradas fora da receita', 'Dinheiro que entra mas não é receita do mês: Rendimento dos investimentos (CDB, poupança, caixinha), Cashback, Outras rendas (dividendos, prêmios…) e os tipos de rendimento que você criar em Ajustes. Anote a origem em Observação.'],
   ['Saldo inicial', 'Quanto havia no total (conta + investimentos) no dia 1º do mês. É o número que mostra se o patrimônio cresceu.'],
   ['Saldo final', 'É o saldo inicial do mês seguinte, puxado sozinho. Por isso ele só aparece depois que o mês seguinte é lançado.'],
   ['Resultado do saldo', 'Saldo final − saldo inicial. Mostra quanto o dinheiro guardado cresceu (verde) ou diminuiu (vermelho) no mês.'],
@@ -6185,7 +6231,7 @@ function renderAjuda(main) {
         <summary>Como o site evita contar duas vezes</summary>
         <ul class="passos">
           <li>Cada movimentação importada tem uma identidade (data + valor + descrição + conta). <b>Importar de novo, ou em outro formato (PDF e OFX), pula o que já entrou.</b></li>
-          <li>O que parece repetido de um lançamento manual vem <b>desmarcado</b> para você conferir.</li>
+          <li>O que parece repetido de um lançamento manual aparece em <b>Classificar → Conferir</b>, com o botão para excluir o segundo.</li>
           <li>Pagamento da fatura e dinheiro entre as suas contas entram como <b>Transferência</b> (não contam como gasto nem receita).</li>
           <li>Quando um campo do mês tem lançamentos, o valor do mês é <b>a soma deles</b>.</li>
         </ul>
@@ -6516,14 +6562,21 @@ function renderAjustes(main) {
   main.querySelectorAll('[data-renomear-renda]').forEach((inp) => inp.addEventListener('change', async () => {
     const nome = inp.value.trim();
     if (!nome) { toast('O nome não pode ficar vazio.', 'erro'); render(); return; }
-    await salvarTiposRenda(tiposRenda().map((t) => (t.id === inp.dataset.renomearRenda ? { ...t, nome } : t)));
-    toast('Tipo renomeado.');
+    const repetido = tiposRenda().some((t) => t.id !== inp.dataset.renomearRenda && normDesc(t.nome) === normDesc(nome))
+      || ['rendimento', 'cashback', 'outras rendas'].includes(normDesc(nome));
+    if (repetido) { toast('Já existe um tipo com esse nome.', 'erro'); render(); return; }
+    try {
+      await salvarTiposRenda(tiposRenda().map((t) => (t.id === inp.dataset.renomearRenda ? { ...t, nome } : t)));
+      toast('Tipo renomeado.');
+    } catch (e) { toast('Erro ao renomear: ' + e.message, 'erro'); render(); }
   }));
   main.querySelectorAll('[data-apagar-renda]').forEach((b) => b.addEventListener('click', async () => {
     const t = tiposRenda().find((x) => x.id === b.dataset.apagarRenda);
     const usado = S.data.meses.some((m) => m.rendas?.[t.id] !== undefined && m.rendas?.[t.id] !== null);
     if (!confirm(`Apagar o tipo "${t.nome}"?${usado ? '\n\nOs valores já lançados nele deixam de aparecer (ficam guardados no mês).' : ''}`)) return;
-    await salvarTiposRenda(tiposRenda().filter((x) => x.id !== t.id));
+    try {
+      await salvarTiposRenda(tiposRenda().filter((x) => x.id !== t.id));
+    } catch (e) { toast('Erro ao apagar: ' + e.message, 'erro'); }
     render();
   }));
 
@@ -6634,6 +6687,16 @@ async function importar(lido) {
     }
     const antigo = S.data.meses.find((x) => x.ano === m.ano && x.mes === m.mes);
     if (antigo?.observacao) rec.observacao = antigo.observacao;
+    // a planilha não tem estes campos: reimportar não pode apagar o que foi lançado no site
+    if (antigo) {
+      for (const k of ['cashback', 'outras_rendas']) {
+        rec[k] = antigo[k] ?? null;
+        if (antigo.formulas?.[k]) rec.formulas[k] = antigo.formulas[k];
+      }
+      rec.rendas = { ...(antigo.rendas || {}) };
+      for (const [k, v] of Object.entries(antigo.formulas || {})) if (k.startsWith('renda:')) rec.formulas[k] = v;
+      rec.investir_sobra = !!antigo.investir_sobra;
+    }
     const salvo = await S.store.saveMes(rec);
     const i = S.data.meses.findIndex((x) => x.ano === m.ano && x.mes === m.mes);
     if (i >= 0) S.data.meses[i] = salvo; else S.data.meses.push(salvo);

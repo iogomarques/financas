@@ -31,6 +31,9 @@ function normalize(s) {
   if (s.includes(',')) {
     s = s.replace(/\.(?=\d{3}(?:\D|$))/g, ''); // pontos de milhar
     s = s.replace(/,/g, '.');
+  } else {
+    // sem vírgula, ponto seguido de exatamente 3 dígitos é milhar: "1.500" = 1500; "10.50" continua 10,50
+    s = s.replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1');
   }
   return s;
 }

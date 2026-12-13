@@ -107,12 +107,18 @@ function lerConta(linhas) {
   const ehData = (s) => /^\d{2}\/\d{2}(\/\d{4})?$/.test(s);
   function deduzirColunas() {
     // só a 1ª tabela: para quando a data volta (depois vêm "Débito Automático", "Comprovantes"…)
+    // mesma regra da leitura principal: data completa (vira o ano em dez → jan) e aceita extrato do mais novo ao mais antigo
     const linhasMov = [];
-    let ult = null;
+    let ult = null, dir = 0;
     for (const l of linhas) {
       if (!(l.blocos.length >= 3 && ehData(l.blocos[0].s) && Number.isFinite(valorBR(l.blocos[l.blocos.length - 1].s)))) continue;
-      const d = l.blocos[0].s.split('/').slice(0, 2).reverse().join('');
-      if (ult && d < ult) break;
+      const d = dataISO(l.blocos[0].s);
+      if (!d) continue;
+      if (ult) {
+        const s = Math.sign(d.localeCompare(ult));
+        if (s && !dir) dir = s;
+        else if (s && dir && s !== dir) break;
+      }
       ult = d; linhasMov.push(l);
     }
     if (linhasMov.length < 3) return null;

@@ -938,6 +938,7 @@ h3.sub-secao { font-size: .78rem; text-transform: uppercase; letter-spacing: .05
 .cal-barras { display: grid; gap: .18rem; min-width: 0; }
 .cal-barra { display: block; padding: .1rem .35rem; border-radius: 5px; font-size: .72rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   background: color-mix(in srgb, var(--cor) 16%, transparent); color: color-mix(in srgb, var(--cor) 80%, var(--text)); border-left: 3px solid var(--cor); }
+.mi.mi-txt { font-size: 1.1em; vertical-align: -0.2em; } /* ícone no meio do texto (calendário) */
 .cal-marca { display: block; font-size: .68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-mais { font-size: .7rem; color: var(--muted); padding-left: .35rem; }
 .cal-pontos { display: none; }

@@ -53,7 +53,10 @@ organização 15% / 6× / 70%).
 | `js/classificador.js` | Modelo de categorias da família e o "cérebro" que sugere categoria (regra → histórico → nome → parecido → palavras do banco) |
 | `js/importar.js` | Tela de importar vários extratos de uma vez (contas, conferência, resumo) |
 | `js/lote.js` | Contas pelo número, arquivos repetidos, pares de transferência e saldo inicial (lógica pura) |
-| `js/util.js` | Formatação e contas do tipo "=1598,4-38,9" |
+| `js/editor-categoria.js` | Janela de criar/editar categoria (ícone, cor, lado padrão) |
+| `js/icones.js` | Lista de ícones (por grupo) para escolher na categoria e a paleta de cores das categorias |
+| `js/ilustra.js` | Ilustrações 3D dos quadros (Fluent Emoji, licença MIT) |
+| `js/util.js` | Formatação e contas digitadas direto, sem "=" (ex.: "1598,4-38,9", "3x49,90") |
 | `icons/` | Logo do app (`logo-*.png`), logos dos bancos e o desenho 3D antigo |
 | `supabase/schema.sql` | Tabelas e regras de segurança do banco |
 | `scripts/serve.ps1` | Servidor local para testar (`?local` = dados só no navegador) |

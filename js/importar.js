@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261212185448';
-import { lerExtrato, normDesc } from './extrato.js?v=20261212185448';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261212185448';
+import { palavrasChave } from './classes.js?v=20261213113633';
+import { lerExtrato, normDesc } from './extrato.js?v=20261213113633';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261213113633';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -345,11 +345,19 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
         });
       }
     }
-    // meses com compras de cartão (no site ou neste lote): nesses, o pagamento da fatura é transferência
+    // meses com compras de cartão (no site ou neste lote), por lado (pessoal/empresa): nesses, o pagamento da fatura
+    // é transferência. Vale o mês do pagamento ou o anterior (a fatura fecha num mês e vence no outro).
+    const ladoDe = (conta) => (conta?.subtipo === 'empresa' ? 'empresa' : 'pessoal');
     const mesesComCartao = new Set([
-      ...S.data.lancamentos.filter((l) => S.data.categorias.find((c) => c.id === l.categoria_id)?.tipo === 'credito' && l.destino === 'despesa').map((l) => l.data.slice(0, 7)),
-      ...linhas.filter((x) => x.conta.tipo === 'credito' && x.l.valor < 0).map((x) => x.l.data.slice(0, 7)),
+      ...S.data.lancamentos.filter((l) => S.data.categorias.find((c) => c.id === l.categoria_id)?.tipo === 'credito' && l.destino === 'despesa')
+        .map((l) => `${ladoDe(S.data.categorias.find((c) => c.id === l.categoria_id))}|${l.data.slice(0, 7)}`),
+      ...linhas.filter((x) => x.conta.tipo === 'credito' && x.l.valor < 0).map((x) => `${ladoDe(x.conta)}|${x.l.data.slice(0, 7)}`),
     ]);
+    const temCartaoNoMes = (conta, data) => {
+      const [a, m] = data.split('-').map(Number);
+      const ant = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
+      return [data.slice(0, 7), ant].some((k) => mesesComCartao.has(`${ladoDe(conta)}|${k}`));
+    };
     // nomes da própria pessoa/empresa (titulares + Ajustes)
     const nomes = [...new Set([...(ctx.prefs().meus_nomes || []), ...titulares()])];
     const minhasPalavras = new Set(nomes.flatMap((n) => palavrasChave(n)));
@@ -375,7 +383,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       if (par?.startsWith('e:')) corrigirExistentes.push(par.slice(2));
       let destino;
       if (tipoTransf === 'propria' || par) destino = 'transferencia';
-      else if (tipoTransf === 'fatura') destino = conta.tipo === 'credito' || mesesComCartao.has(l.data.slice(0, 7)) ? 'transferencia' : 'despesa';
+      else if (tipoTransf === 'fatura') destino = conta.tipo === 'credito' || temCartaoNoMes(conta, l.data) ? 'transferencia' : 'despesa';
       else if (conta.tipo === 'credito' && !saida) destino = 'transferencia'; // pagamento recebido no cartão
       else if (saida) destino = 'despesa';
       else destino = /remuneracao|rendimento|juros sobre/.test(desc) ? 'rendimento' : 'receita';
@@ -532,12 +540,14 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       // 3) conferência: lê tudo de novo do banco e procura cada movimentação pela chave; o que faltar vai de novo
       c.etapa(2, 'Lendo de volta o que foi gravado…');
       let faltam = [];
-      for (let rodada = 1; rodada <= 3; rodada++) {
+      // 3 reenvios no máximo; a última leitura confere o 3º reenvio (antes, ele nunca era conferido)
+      for (let rodada = 1; rodada <= 4; rodada++) {
         await tentar(() => ctx.recarregar());
         const noSite = new Set(S.data.lancamentos.filter((l) => l.perfil_id === S.perfilId && l.chave).map((l) => l.chave));
         faltam = novos.filter((n) => n.chave && !noSite.has(n.chave));
-        c.progresso(rodada / 3, faltam.length ? `${fmtN(faltam.length)} ainda não chegaram; enviando de novo (vez ${rodada} de 3)…` : `${fmtN(total)} de ${fmtN(total)} conferidas`);
-        if (!faltam.length) break;
+        if (!faltam.length) { c.progresso(1, `${fmtN(total)} de ${fmtN(total)} conferidas`); break; }
+        if (rodada === 4) break;
+        c.progresso(rodada / 4, `${fmtN(faltam.length)} ainda não chegaram; enviando de novo (vez ${rodada} de 3)…`);
         await S.store.importarLancamentos(faltam);
       }
       if (faltam.length) throw new Error(`${fmtN(faltam.length)} movimentações não chegaram ao banco mesmo depois de 3 tentativas.`);

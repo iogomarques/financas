@@ -60,7 +60,8 @@ export function linhaMes(ano, mes, map, cats) {
     debito: anyDeb ? deb : null,
     credito: anyCred ? cred : null,
     saldoMes: totalDesp === null ? null : (receita ?? 0) - totalDesp,
-    investimento: investirSobra ? (invDireto ?? 0) + (invSobra ?? 0) : invDireto,
+    // sem investimento direto nem sobra calculável (mês sem despesas) fica vazio, para não puxar a média para baixo
+    investimento: investirSobra && (invDireto !== null || invSobra !== null) ? (invDireto ?? 0) + (invSobra ?? 0) : invDireto,
     investimentoDireto: invDireto,
     investimentoSobra: invSobra,
     investirSobra,

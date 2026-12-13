@@ -55,4 +55,4 @@ Bastante cor onde ajuda a ler: menu, ícones, indicadores e gráficos. Marca: lo
   verde = já com categoria, laranja = com sugestão. Avisos com ícone (`.hint`), sem caixas coloridas.
 - Em Classificar, a sugestão fica num bloco laranja claro acima das categorias, com "Confirmar".
   O botão sugerido tem contorno laranja (`.chip.sugerido`).
-- Só as categorias principais aparecem; as subcategorias abrem embaixo ao clicar (a da sugestão já vem aberta).
+- Só as categorias principais aparecem; as subcategorias abrem embaixo ao clicar (a categoria da sugestão fica destacada).
