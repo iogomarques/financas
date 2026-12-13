@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261213113633';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261213113633';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261213113633';
-import { lerPlanilha } from './importer.js?v=20261213113633';
-import { normDesc } from './extrato.js?v=20261213113633';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261213113633';
-import { ILUSTRA } from './ilustra.js?v=20261213113633';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261213113633';
-import { CORES_CATEGORIA } from './icones.js?v=20261213113633';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261213113633';
-import { abrirImportacaoLote } from './importar.js?v=20261213113633';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261213115242';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261213115242';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261213115242';
+import { lerPlanilha } from './importer.js?v=20261213115242';
+import { normDesc } from './extrato.js?v=20261213115242';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261213115242';
+import { ILUSTRA } from './ilustra.js?v=20261213115242';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261213115242';
+import { CORES_CATEGORIA } from './icones.js?v=20261213115242';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261213115242';
+import { abrirImportacaoLote } from './importar.js?v=20261213115242';
 
 const app = document.getElementById('app');
 const S = {
@@ -224,7 +224,7 @@ function gastosPorDescricao() {
   if (cacheFixas.n === S.data.lancamentos.length && cacheFixas.ref === S.data.lancamentos) return cacheFixas.mapa;
   const mapa = new Map();
   for (const l of S.data.lancamentos) {
-    if (l.destino !== 'despesa' || l.parcelas) continue;
+    if (l.destino !== 'despesa' || l.parcelas || sentidoDe(l) === 'entrada') continue; // estorno não é gasto fixo
     const k = textoBase(l.descricao); if (!k) continue;
     if (!mapa.has(k)) mapa.set(k, []);
     mapa.get(k).push({ mes: String(l.data).slice(0, 7), valor: l.valor });
@@ -273,7 +273,7 @@ function conferir(prefixo = '') {
   // 1) Mesmo valor saindo de uma conta e entrando em outra (até 3 dias): transferência entre as próprias contas
   const saidas = doMes.filter((l) => sentidoDe(l) === 'saida');
   for (const s of saidas) {
-    const e = doMes.find((x) => x.id !== s.id && !usados.has(x.id) && sentidoDe(x) === 'entrada'
+    const e = doMes.find((x) => x.id !== s.id && !usados.has(x.id) && sentidoDe(x) === 'entrada' && x.destino !== 'despesa' // estorno não é transferência
       && Math.abs(x.valor - s.valor) < 0.005 && diasEntre(x.data, s.data) <= 3 && contaDe(x) !== contaDe(s));
     if (!e || usados.has(s.id)) continue;
     if (s.destino === 'transferencia' && e.destino === 'transferencia') continue;
@@ -339,11 +339,26 @@ function conferir(prefixo = '') {
     }
   }
 
+  // 3b) Estornos no cartão importados antes como transferência: hoje o estorno diminui o gasto do mês
+  const estornosAntigos = doMes.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'entrada' && ehCartao(l.categoria_id) && !ehPagamentoFatura(l)
+    && !/pagamento|pagto|pgto/.test(normDesc(l.descricao || '')));
+  if (estornosAntigos.length) {
+    const total = estornosAntigos.reduce((t, l) => t + l.valor, 0);
+    problemas.push({
+      chave: `estornos:${estornosAntigos.map((l) => l.id).sort().join(',')}`, tipo: 'aviso',
+      titulo: `${estornosAntigos.length === 1 ? 'Estorno no cartão' : `${estornosAntigos.length} estornos no cartão`} fora das despesas: ${fmtBRL(total)}`,
+      texto: `${estornosAntigos.slice(0, 3).map((l) => `"${esc(l.descricao)}" (${fmtDia(l.data)}, ${fmtBRL(l.valor)})`).join(', ')}${estornosAntigos.length > 3 ? '…' : ''}
+        entrou como transferência e não diminui o gasto do mês. Conte como estorno: o valor passa a abater as despesas (depois escolha a categoria da compra devolvida em Classificar).`,
+      ids: estornosAntigos.map((l) => l.id),
+      acoes: [{ rotulo: 'Contar como estorno', fazer: () => virarEstorno(estornosAntigos.map((l) => l.id)) }],
+    });
+  }
+
   // 4) Possível repetido: mesmo dia, mesmo valor, mesma loja/pessoa, em lançamentos diferentes
   const vistos = [];
   for (const l of doMes) {
     if (l.destino === 'transferencia') continue;
-    const igual = vistos.find((x) => x.data === l.data && Math.abs(x.valor - l.valor) < 0.005 && x.destino === l.destino
+    const igual = vistos.find((x) => x.data === l.data && Math.abs(x.valor - l.valor) < 0.005 && x.destino === l.destino && sentidoDe(x) === sentidoDe(l)
       && (normDesc(x.descricao) === normDesc(l.descricao) || mesmaLoja(palavrasChave(x.descricao), palavrasChave(l.descricao)))
       && !(x.chave && l.chave && x.chave !== l.chave && contaDe(x) === contaDe(l))); // no mesmo extrato, ids diferentes = compras diferentes
     if (igual) {
@@ -373,6 +388,14 @@ async function virarTransferencia(ids) {
       const i = S.data.lancamentos.findIndex((x) => x.id === s.id);
       if (i >= 0) S.data.lancamentos[i] = { ...S.data.lancamentos[i], ...s };
     }
+  }
+}
+/** Estorno: despesa que entra (diminui o gasto do mês). Sem categoria até a pessoa escolher a da compra devolvida. */
+async function virarEstorno(ids) {
+  const salvos = await S.store.atualizarLancamentos(ids, { destino: 'despesa', sentido: 'entrada', classe_id: null });
+  for (const s of salvos) {
+    const i = S.data.lancamentos.findIndex((x) => x.id === s.id);
+    if (i >= 0) S.data.lancamentos[i] = { ...S.data.lancamentos[i], ...s };
   }
 }
 async function faturaComoGasto(id) {
@@ -1515,6 +1538,8 @@ const DESTINOS = {
 };
 /** Sentido do dinheiro na conta (transferência não diz pelo tipo). */
 const sentidoDe = (l) => l.sentido || (l.destino === 'receita' || l.destino === 'rendimento' ? 'entrada' : 'saida');
+/** Valor para somar: estorno (despesa que ENTRA, ex.: compra devolvida no cartão) diminui o gasto; o resto vale o próprio valor. */
+const valorLiq = (l) => (l.destino === 'despesa' && sentidoDe(l) === 'entrada' ? -l.valor : l.valor);
 /** Nome da conta/cartão do lançamento. */
 const contaDe = (l) => S.data.categorias.find((c) => c.id === l.categoria_id)?.nome || l.conta || '';
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -1616,7 +1641,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
     && (ft.escopo === 'todos' || l.destino === 'transferencia' || l.escopo === ft.escopo)
     && (!ft.busca || normDesc(l.descricao).includes(normDesc(ft.busca)))
     && (!classeFiltro || (classeFiltro === 'sem' ? !l.classe_id : l.classe_id === classeFiltro || classePorId(l.classe_id)?.pai_id === classeFiltro));
-  const soma = (arr) => arr.reduce((s, l) => s + l.valor, 0);
+  const soma = (arr) => arr.reduce((s, l) => s + valorLiq(l), 0);
   const desp = doMes.filter((l) => l.destino === 'despesa');
   const rec = doMes.filter((l) => l.destino === 'receita' || l.destino === 'rendimento');
   const transf = doMes.filter((l) => l.destino === 'transferencia');
@@ -1782,8 +1807,8 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
     const ent = Array(dias).fill(0), sai = Array(dias).fill(0);
     for (const l of doMes.filter(passa)) {
       const d = Number(l.data.slice(8, 10)) - 1;
-      if (l.destino === 'receita' || l.destino === 'rendimento') ent[d] += l.valor;
-      else if (l.destino === 'despesa') sai[d] += l.valor;
+      if (l.destino === 'receita' || l.destino === 'rendimento') ent[d] += valorLiq(l);
+      else if (l.destino === 'despesa') sai[d] += valorLiq(l);
     }
     const linha = (id, dados, cor, rotulo) => S.charts.push(new Chart(main.querySelector('#' + id), {
       type: 'line',
@@ -1853,7 +1878,7 @@ function renderCalendario(main, ano, mes) {
     let barras = '';
     if (agrupar) {
       const tot = {};
-      for (const l of ls) { const t = tipoCal(l); tot[t] = (tot[t] || 0) + l.valor; }
+      for (const l of ls) { const t = tipoCal(l); tot[t] = (tot[t] || 0) + valorLiq(l); }
       barras = Object.keys(TIPOS_CAL).filter((t) => tot[t]).map((t) =>
         `<span class="cal-barra" style="--cor:${TIPOS_CAL[t].cor}" title="${TIPOS_CAL[t].nome}: ${fmtBRL(tot[t])}">${valorCurto(tot[t])}</span>`).join('');
     } else {
@@ -1871,16 +1896,16 @@ function renderCalendario(main, ano, mes) {
 
   const lsSel = (porDia.get(sel) || []).sort((a, b) => a.descricao.localeCompare(b.descricao));
   const dSel = new Date(sel + 'T12:00:00');
-  const entSel = lsSel.filter((l) => tipoCal(l) === 'receita').reduce((s, l) => s + l.valor, 0);
-  const saiSel = lsSel.filter((l) => tipoCal(l) === 'conta' || tipoCal(l) === 'cartao').reduce((s, l) => s + l.valor, 0);
+  const entSel = lsSel.filter((l) => tipoCal(l) === 'receita').reduce((s, l) => s + valorLiq(l), 0);
+  const saiSel = lsSel.filter((l) => tipoCal(l) === 'conta' || tipoCal(l) === 'cartao').reduce((s, l) => s + valorLiq(l), 0);
 
   // Resumo do mês: dia que mais gastou, dias sem gasto, média por dia e maior gasto
   const gastoDia = new Map();
   let maiorGasto = null;
   for (const l of S.data.lancamentos) {
     if (l.destino !== 'despesa' || !String(l.data).startsWith(doMesIso)) continue;
-    gastoDia.set(l.data, (gastoDia.get(l.data) || 0) + l.valor);
-    if (!maiorGasto || l.valor > maiorGasto.valor) maiorGasto = l;
+    gastoDia.set(l.data, (gastoDia.get(l.data) || 0) + valorLiq(l));
+    if (valorLiq(l) > 0 && (!maiorGasto || l.valor > maiorGasto.valor)) maiorGasto = l; // estorno não é "maior gasto"
   }
   const hojeOuFim = hoje.startsWith(doMesIso) ? Number(hoje.slice(8, 10)) : diasMes; // no mês atual conta só até hoje
   const diaTop = [...gastoDia.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -2068,7 +2093,8 @@ function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'desp
       destino,
       categoria_id: form.categoria_id.value || null,
       classe_id: tipoClasseDe(destino) && tipoDaClasse(classePorId(form.classe_id.value)) === tipoClasseDe(destino) ? form.classe_id.value || null : null,
-      sentido: destino === 'transferencia' ? form.sentido.value : destino === 'receita' || destino === 'rendimento' ? 'entrada' : 'saida',
+      sentido: destino === 'transferencia' ? form.sentido.value : destino === 'receita' || destino === 'rendimento' ? 'entrada'
+        : destino === 'despesa' && existente?.destino === 'despesa' && sentidoDe(existente) === 'entrada' ? 'entrada' : 'saida', // estorno continua estorno
       escopo: form.escopo.value,
       origem: existente?.origem || 'manual',
     };
@@ -2080,7 +2106,7 @@ function abrirLancamento(existente, { ano, mes }, { destino: destinoNovo = 'desp
     l.parcela = l.parcelas ? Math.min(pAtual || 1, l.parcelas) : null;
     if (!l.data || !l.descricao || !(l.valor > 0)) { toast('Preencha data, descrição e um valor maior que zero.', 'erro'); return false; }
     // 1) Mesmo lançamento já existe?
-    const dup = S.data.lancamentos.find((x) => x.id !== l.id && x.data === l.data && Math.abs(x.valor - l.valor) < 0.005 && normDesc(x.descricao) === normDesc(l.descricao));
+    const dup = S.data.lancamentos.find((x) => x.id !== l.id && x.data === l.data && Math.abs(x.valor - l.valor) < 0.005 && sentidoDe(x) === sentidoDe(l) && normDesc(x.descricao) === normDesc(l.descricao));
     if (dup && !confirm(`Já existe um lançamento igual em ${fmtDia(dup.data)}:\n"${dup.descricao}" — ${fmtBRL(dup.valor)}\n\nSalvar mesmo assim? (só se for outro gasto igual)`)) return false;
     // 2) O mês já tinha um total digitado para esse campo?
     const [a, m] = l.data.split('-').map(Number);
@@ -2168,7 +2194,8 @@ function movimentoConta(cat, ano, mes) {
     r.qtd += 1;
     if (l.destino === 'transferencia') {
       if (sentidoDe(l) === 'entrada') r.transfEntrada += l.valor; else r.transfSaida += l.valor;
-    } else if (sentidoDe(l) === 'entrada') r.receitas += l.valor;
+    } else if (l.destino === 'despesa') r.despesas += valorLiq(l); // estorno diminui as despesas
+    else if (sentidoDe(l) === 'entrada') r.receitas += l.valor;
     else r.despesas += l.valor;
   }
   const pa = anterior(ano, mes);
@@ -2181,8 +2208,8 @@ function movimentoConta(cat, ano, mes) {
 function totaisControle(ano, mes) {
   const pre = `${ano}-${pad2(mes)}`;
   const doMes = S.data.lancamentos.filter((l) => String(l.data).startsWith(pre));
-  const receitas = doMes.filter((l) => l.destino === 'receita' || l.destino === 'rendimento').reduce((s, l) => s + l.valor, 0);
-  const despesas = doMes.filter((l) => l.destino === 'despesa').reduce((s, l) => s + l.valor, 0);
+  const receitas = doMes.filter((l) => l.destino === 'receita' || l.destino === 'rendimento').reduce((s, l) => s + valorLiq(l), 0);
+  const despesas = doMes.filter((l) => l.destino === 'despesa').reduce((s, l) => s + valorLiq(l), 0);
   const saldo = contasBancarias().reduce((s, c) => s + saldoConta(c, isoFim(ano, mes)), 0);
   return { receitas, despesas, balanco: receitas - despesas, saldo, doMes };
 }
@@ -2291,7 +2318,7 @@ function avisosDoMes(ano, mes, t, tAnt) {
     if (Math.abs(p) >= 0.05) {
       const porClasse = (lista) => lista.filter((l) => l.destino === 'despesa').reduce((m, l) => {
         const k = raizClasse(classePorId(l.classe_id))?.id || '';
-        m.set(k, (m.get(k) || 0) + l.valor); return m;
+        m.set(k, (m.get(k) || 0) + valorLiq(l)); return m;
       }, new Map());
       const agora = porClasse(t.doMes), antes = porClasse(tAnt.doMes);
       let maior = null;
@@ -2310,7 +2337,7 @@ function avisosDoMes(ano, mes, t, tAnt) {
   // 4) Parcelas que terminam neste mês: quanto fica livre a partir do próximo
   const ultimas = t.doMes.filter((l) => l.destino === 'despesa' && l.parcelas && l.parcela === l.parcelas);
   if (ultimas.length) {
-    const livre = ultimas.reduce((s, l) => s + l.valor, 0);
+    const livre = ultimas.reduce((s, l) => s + valorLiq(l), 0);
     const prox = MESES[mes % 12].toLowerCase();
     const nomes = ultimas.slice(0, 2).map((l) => esc(l.descricao.replace(/\s*(PARC(ELA)?\.?\s*)?\d{1,2}\s*\/\s*\d{1,2}\s*$/i, '').trim())).join(', ');
     avisos.push({ tom: 'bom', img: 'calendario', ordem: 6, link: `#/cartoes${sm}`,
@@ -2594,8 +2621,8 @@ function buscarInteligente(texto, anoSel, mesSel) {
   const itens = palavras.length ? base.filter((l) => { const d = normDesc(l.descricao); return palavras.every((p) => d.includes(p)); }) : base;
   if (ordem) itens.sort((a, b) => (ordem === 'desc' ? b.valor - a.valor : a.valor - b.valor));
   else itens.sort((a, b) => b.data.localeCompare(a.data));
-  const desp = itens.filter((l) => l.destino === 'despesa').reduce((s, l) => s + l.valor, 0);
-  const rec = itens.filter((l) => l.destino === 'receita' || l.destino === 'rendimento').reduce((s, l) => s + l.valor, 0);
+  const desp = itens.filter((l) => l.destino === 'despesa').reduce((s, l) => s + valorLiq(l), 0);
+  const rec = itens.filter((l) => l.destino === 'receita' || l.destino === 'rendimento').reduce((s, l) => s + valorLiq(l), 0);
   const sobre = [cat ? `com <b>${esc(cat.c.nome)}</b>` : '', conta ? `em <b>${esc(conta.c.banco && conta.c.nome ? `${conta.c.banco} ${conta.c.nome}` : conta.c.nome)}</b>` : '',
     palavras.length ? `com “${esc(palavras.join(' '))}”` : '', escopo ? `(${escopo})` : ''].filter(Boolean).join(' ');
   let titulo;
@@ -2604,7 +2631,7 @@ function buscarInteligente(texto, anoSel, mesSel) {
   else if (querRec && !querDesp) titulo = `Você recebeu <b>${fmtBRL(rec)}</b> ${sobre} ${nomePer} · ${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'}`;
   else if (querDesp || (!querRec && desp && !rec)) titulo = `Você gastou <b>${fmtBRL(desp)}</b> ${sobre} ${nomePer} · ${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'}`;
   else titulo = `${itens.length} ${itens.length === 1 ? 'lançamento' : 'lançamentos'} ${sobre} ${nomePer}: entrou <b class="pos">${fmtBRL(rec)}</b>, saiu <b class="neg">${fmtBRL(desp)}</b>`;
-  const maior = !ordem && itens.length > 1 ? [...itens].sort((a, b) => b.valor - a.valor)[0] : null;
+  const maior = !ordem && itens.length > 1 ? [...itens].filter((l) => valorLiq(l) > 0).sort((a, b) => b.valor - a.valor)[0] || null : null; // estorno não conta
   const umMes = ini.slice(0, 7) === fim.slice(0, 7);
   return {
     titulo: titulo.replace(/\s+/g, ' '),
@@ -2718,7 +2745,7 @@ function renderResumo(main, ano, mes) {
     </section>`;
   };
   const recs = dadosRecorrencia(despesas).filter((x) => x.v > 0);
-  const totDesp = despesas.reduce((s, x) => s + x.valor, 0);
+  const totDesp = despesas.reduce((s, x) => s + valorLiq(x), 0);
   const defs = [
     { id: 'saldo', col: 'principal', nome: 'Saldo (inicial, atual e previsto)', par: 'evolucao', html: () => `<a class="card mf-saldo" href="#/contas/${ano}/${mes}" title="Ver as contas">
             <div class="mf-passo"><span class="mf-bolinha feita">${ICON.check}</span><div><strong>${fmtBRL(sIni)}</strong><span>Inicial</span></div></div>
@@ -2811,8 +2838,8 @@ function renderResumo(main, ano, mes) {
   // Evolução das despesas: barras do gasto de cada dia + linha do acumulado do mês
   const ultimoDia = ehMesAtual ? new Date(`${hojeIso}T12:00`) : new Date(`${fimMes}T12:00`);
   const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(ultimoDia); d.setDate(d.getDate() - 6 + i); return isoDe(d); });
-  const gastoDia = (iso) => S.data.lancamentos.filter((x) => x.destino === 'despesa' && x.data === iso).reduce((s, x) => s + x.valor, 0);
-  const acumulado = (iso) => S.data.lancamentos.filter((x) => x.destino === 'despesa' && x.data.slice(0, 7) === iso.slice(0, 7) && x.data <= iso).reduce((s, x) => s + x.valor, 0);
+  const gastoDia = (iso) => S.data.lancamentos.filter((x) => x.destino === 'despesa' && x.data === iso).reduce((s, x) => s + valorLiq(x), 0);
+  const acumulado = (iso) => S.data.lancamentos.filter((x) => x.destino === 'despesa' && x.data.slice(0, 7) === iso.slice(0, 7) && x.data <= iso).reduce((s, x) => s + valorLiq(x), 0);
   const muted = cssVar('--muted'), borda = cssVar('--border');
   const el = main.querySelector('#g-evol7');
   if (el) S.charts.push(new Chart(el, {
@@ -3206,9 +3233,10 @@ function faturaDoMes(cat, ano, mes) {
   de.setDate(de.getDate() + 1);
   const ini = isoDe(de), fim = isoDe(fech), vencIso = isoDe(venc);
   const doCartao = S.data.lancamentos.filter((l) => l.categoria_id === cat.id && l.data >= ini && l.data <= fim);
-  const compras = doCartao.filter((l) => l.destino === 'despesa').sort((a, b) => b.data.localeCompare(a.data));
-  // Estornos e créditos no cartão (mesmo os que entraram como transferência) abatem a fatura; o pagamento dela não.
-  const estornos = doCartao.filter((l) => l.destino !== 'despesa' && sentidoDe(l) === 'entrada' && !ehPagamentoFatura(l));
+  const compras = doCartao.filter((l) => l.destino === 'despesa' && sentidoDe(l) === 'saida').sort((a, b) => b.data.localeCompare(a.data));
+  // Estornos e créditos no cartão abatem a fatura (os novos entram como despesa de entrada; os antigos, como transferência);
+  // o pagamento dela não.
+  const estornos = doCartao.filter((l) => sentidoDe(l) === 'entrada' && !ehPagamentoFatura(l));
   const total = round2(somaValores(compras) - somaValores(estornos));
   // Pagamento: pagamentos de fatura depois do fechamento e até o próximo fechamento
   // (o banco fecha em dia útil e às vezes se paga em duas vezes ou com atraso). Só fica "Paga" quando a soma cobre o total.
@@ -3231,7 +3259,9 @@ function faturaDoMes(cat, ano, mes) {
   const pago = total > 0 && (manual || valorPago >= total - tolerancia); // pagamento parcial não é fatura paga
   const hoje = isoHoje();
   const status = hoje <= fim ? 'aberta' : total <= 0 ? 'vazia' : pago ? 'paga' : valorPago > 0 ? 'parcial' : hoje <= vencIso ? 'fechada' : 'vencida';
-  return { ini, fim, venc: vencIso, compras, total, pago, valorPago, manual, status, ano, mes };
+  // despesas = compras + estornos lançados como despesa (para ranking/recorrência somarem igual ao total da fatura)
+  const despesas = doCartao.filter((l) => l.destino === 'despesa').sort((a, b) => b.data.localeCompare(a.data));
+  return { ini, fim, venc: vencIso, compras, estornos, despesas, total, pago, valorPago, manual, status, ano, mes };
 }
 
 /** A fatura em que caem as compras de hoje (a "aberta"), procurando nos próximos meses. */
@@ -3484,14 +3514,14 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
   const tipo = aba === 'receitas' ? 'receita' : 'despesa';
   const doTipo = (l) => (tipo === 'receita' ? l.destino === 'receita' || l.destino === 'rendimento' : l.destino === 'despesa');
   const doMes = S.data.lancamentos.filter((l) => String(l.data).startsWith(pre) && doTipo(l));
-  const totalDe = (c, ls = doMes) => ls.filter((l) => l.classe_id === c.id || classePorId(l.classe_id)?.pai_id === c.id).reduce((s, l) => s + l.valor, 0);
+  const totalDe = (c, ls = doMes) => ls.filter((l) => l.classe_id === c.id || classePorId(l.classe_id)?.pai_id === c.id).reduce((s, l) => s + valorLiq(l), 0);
   const verArq = !!S.verArquivadas;
   const visivel = (c) => verArq || c.ativo !== false;
   const raizes = classes().filter((c) => tipoDaClasse(c) === tipo && !c.pai_id && visivel(c)).sort((a, b) => a.nome.localeCompare(b.nome));
   const nArq = S.data.classes.filter((c) => tipoDaClasse(c) === tipo && c.ativo === false).length;
   const sel = raizes.find((c) => c.id === S.catSel) || raizes[0];
   const subs = sel ? classes().filter((c) => c.pai_id === sel.id && visivel(c)).sort((a, b) => a.nome.localeCompare(b.nome)) : [];
-  const total = doMes.reduce((s, l) => s + l.valor, 0);
+  const total = doMes.reduce((s, l) => s + valorLiq(l), 0);
   const acoes = (c) => `<span class="mf-acoes">
       <button type="button" class="mf-ic" data-ver="${c.id}" title="Ver as transações" aria-label="Ver as transações de ${esc(c.nome)}">${ICON.lista}</button>
       <button type="button" class="mf-ic" data-det="${c.id}" title="Detalhes da categoria" aria-label="Detalhes de ${esc(c.nome)}">${ICON.grafico}</button>
@@ -3529,9 +3559,9 @@ function renderCategorias(main, ano, mes, aba = 'despesas') {
         ${subs.length ? `<div class="tabela-wrap"><table class="tabela mf-tabela">
           <thead><tr><th>Nome</th><th class="num">Total</th><th class="acoes-col">Ações</th></tr></thead>
           <tbody>${subs.map((c) => `<tr><td><span class="conta-nome">${iconeCat(c)}<span>${esc(c.nome)}${c.ativo === false ? ' <span class="tag">arquivada</span>' : ''}</span></span></td>
-            <td class="num">${fmtBRL(doMes.filter((l) => l.classe_id === c.id).reduce((s, l) => s + l.valor, 0))}</td><td class="acoes-col">${acoes(c)}</td></tr>`).join('')}</tbody>
+            <td class="num">${fmtBRL(doMes.filter((l) => l.classe_id === c.id).reduce((s, l) => s + valorLiq(l), 0))}</td><td class="acoes-col">${acoes(c)}</td></tr>`).join('')}</tbody>
         </table></div>` : `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${sel ? 'Esta categoria não tem subcategorias.' : 'Escolha uma categoria.'}</span></div>`}
-        <div class="mf-tab-pe"><span>Subcategorias (${subs.length})</span><span>Total: <b>${fmtBRL(sel ? subs.reduce((s, c) => s + doMes.filter((l) => l.classe_id === c.id).reduce((x, l) => x + l.valor, 0), 0) : 0)}</b></span></div>
+        <div class="mf-tab-pe"><span>Subcategorias (${subs.length})</span><span>Total: <b>${fmtBRL(sel ? subs.reduce((s, c) => s + doMes.filter((l) => l.classe_id === c.id).reduce((x, l) => x + valorLiq(l), 0), 0) : 0)}</b></span></div>
       </section>
     </div>`;
   }
@@ -3570,16 +3600,16 @@ function abrirDetalhesCategoria(c, ano, mes) {
     const pre = `${ano}-${pad2(mes)}`;
     const hoje = isoHoje();
     const doMes = S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(pre));
-    const realizado = doMes.filter((l) => l.data <= hoje).reduce((s, l) => s + l.valor, 0);
-    const pendente = doMes.filter((l) => l.data > hoje).reduce((s, l) => s + l.valor, 0);
-    const noAno = S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(`${ano}-`) && l.data <= hoje).reduce((s, l) => s + l.valor, 0);
+    const realizado = doMes.filter((l) => l.data <= hoje).reduce((s, l) => s + valorLiq(l), 0);
+    const pendente = doMes.filter((l) => l.data > hoje).reduce((s, l) => s + valorLiq(l), 0);
+    const noAno = S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(`${ano}-`) && l.data <= hoje).reduce((s, l) => s + valorLiq(l), 0);
     const diasMes = new Date(ano, mes, 0).getDate();
     const ehAtual = hoje.startsWith(pre);
     const diasCorridos = ehAtual ? Number(hoje.slice(8, 10)) : hoje > pre ? diasMes : 0;
     const mediaDia = diasCorridos ? realizado / diasCorridos : 0;
     const projecao = ehAtual ? mediaDia * diasMes : realizado;
-    const maior = [...doMes].sort((a, b) => b.valor - a.valor)[0];
-    const seis = Array.from({ length: 6 }, (_, i) => { const d = new Date(ano, mes - 6 + i, 1); const p = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; return S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(p)).reduce((s, l) => s + l.valor, 0); });
+    const maior = [...doMes].filter((l) => valorLiq(l) > 0).sort((a, b) => b.valor - a.valor)[0]; // estorno não é "maior despesa"
+    const seis = Array.from({ length: 6 }, (_, i) => { const d = new Date(ano, mes - 6 + i, 1); const p = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; return S.data.lancamentos.filter((l) => daCat(l) && l.data.startsWith(p)).reduce((s, l) => s + valorLiq(l), 0); });
     const total6 = seis.reduce((s, v) => s + v, 0);
     const item = (ic, titulo, valor, texto) => `<div class="mf-det-item"><span class="mf-det-ic">${ic}</span><div><small>${titulo}</small><b>${valor}</b><p>${texto}</p></div></div>`;
     dlg.innerHTML = `<form method="dialog">
@@ -3645,10 +3675,11 @@ function fatiasPorCategoria(lancs) {
     const c = raizClasse(classePorId(l.classe_id));
     const k = c?.id || '';
     const x = m.get(k) || { c, nome: c?.nome || 'Sem categoria', cor: c?.cor || '#94a3b8', v: 0 };
-    x.v += l.valor;
+    x.v += valorLiq(l);
     m.set(k, x);
   }
-  const lista = [...m.values()].sort((a, b) => b.v - a.v);
+  // categoria que fechou em zero ou negativa (só estorno no período) não vira fatia da rosca
+  const lista = [...m.values()].filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   if (lista.length <= 8) return distinguir(lista);
   const resto = lista.slice(7);
   return distinguir([...lista.slice(0, 7), { nome: `Outras (${resto.length})`, cor: '#64748b', v: resto.reduce((s, x) => s + x.v, 0) }]);
@@ -3660,7 +3691,7 @@ function blocoPorCategoria(lancPer, periodo, per) {
   const esc0 = S.grafEscopo || 'todos';
   const ehDoTipo = (l) => (tipo === 'receita' ? l.destino === 'receita' || l.destino === 'rendimento' : l.destino === 'despesa');
   const lista = lancPer.filter(ehDoTipo).filter((l) => esc0 === 'todos' || l.escopo === esc0);
-  const total = lista.reduce((s, l) => s + l.valor, 0);
+  const total = lista.reduce((s, l) => s + valorLiq(l), 0);
   const palavra = (n) => (tipo === 'receita' ? (n === 1 ? 'receita' : 'receitas') : (n === 1 ? 'gasto' : 'gastos'));
   const grupos = new Map();
   for (const l of lista) {
@@ -3674,12 +3705,12 @@ function blocoPorCategoria(lancPer, periodo, per) {
     for (const l of ls) {
       const sc = classePorId(l.classe_id);
       const sk = sc && sc.pai_id ? sc.id : '';
-      subs.set(sk, (subs.get(sk) || 0) + l.valor);
+      subs.set(sk, (subs.get(sk) || 0) + valorLiq(l));
     }
     const subLista = [...subs.entries()].filter(() => subs.size > 1 || !subs.has(''))
       .map(([sid, v]) => ({ sub: !!sid, nome: sid ? classePorId(sid).nome : `${c?.nome || ''} (geral)`, cor: sid ? classePorId(sid).cor : c?.cor, v }))
       .sort((a, b) => b.v - a.v);
-    return { id, nome: c?.nome || 'Sem categoria', cor: c?.cor || '#cbd5e1', ls, subLista, total: ls.reduce((s, l) => s + l.valor, 0) };
+    return { id, nome: c?.nome || 'Sem categoria', cor: c?.cor || '#cbd5e1', ls, subLista, total: ls.reduce((s, l) => s + valorLiq(l), 0) };
   }).sort((a, b) => (a.id === '') - (b.id === '') || b.total - a.total);
   const maior = Math.max(1, ...linhas.map((x) => x.total));
   const catPorId = new Map(S.data.categorias.map((c) => [c.id, c]));
@@ -3692,7 +3723,7 @@ function blocoPorCategoria(lancPer, periodo, per) {
       <div class="tabela-wrap"><table class="tabela">
         <thead><tr><th>Categoria</th>${periodo.map((p) => `<th>${rotuloMesCurto(p)}</th>`).join('')}<th>Total</th></tr></thead>
         <tbody>${linhas.map((x) => `<tr><th><span class="dot" style="background:${x.cor}"></span> ${esc(x.nome)}</th>
-          ${periodo.map((p) => { const v = x.ls.filter((l) => l.data.startsWith(`${p.ano}-${pad2(p.mes)}`)).reduce((s, l) => s + l.valor, 0); return `<td>${v ? fmtNum(v) : ''}</td>`; }).join('')}
+          ${periodo.map((p) => { const v = x.ls.filter((l) => l.data.startsWith(`${p.ano}-${pad2(p.mes)}`)).reduce((s, l) => s + valorLiq(l), 0); return `<td>${v ? fmtNum(v) : ''}</td>`; }).join('')}
           <td><b>${fmtNum(x.total)}</b></td></tr>`).join('')}</tbody>
       </table></div>
     </details>` : '';
@@ -3712,17 +3743,17 @@ function blocoPorCategoria(lancPer, periodo, per) {
         <summary>
           <span class="dot" style="background:${x.cor}"></span>
           <span class="cat-nome">${esc(x.nome)}<small>${x.ls.length} ${palavra(x.ls.length)}${(() => { const n = x.subLista.filter((s) => s.sub).length; return n ? ` · ${n} ${n === 1 ? 'subcategoria' : 'subcategorias'}` : ''; })()}</small></span>
-          <span class="cat-barra"><i style="width:${(x.total / maior) * 100}%;background:${x.cor}"></i></span>
-          <span class="cat-valor"><b>${fmtBRL(x.total)}</b><small>${total ? Math.round((x.total / total) * 100) : 0}%</small></span>
+          <span class="cat-barra"><i style="width:${pctBarra(x.total, maior)}%;background:${x.cor}"></i></span>
+          <span class="cat-valor"><b>${fmtBRL(x.total)}</b><small>${pctTexto(x.total, linhas.reduce((t, y) => t + Math.max(0, y.total), 0))}</small></span>
         </summary>
         ${x.subLista.length ? `<div class="subcats">${x.subLista.map((s) => `<div class="subcat"><span class="dot" style="background:${s.cor}"></span><span>${esc(s.nome)}</span>
-          <span class="cat-barra"><i style="width:${(s.v / x.total) * 100}%;background:${s.cor}"></i></span><b>${fmtBRL(s.v)}</b></div>`).join('')}</div>` : ''}
+          <span class="cat-barra"><i style="width:${pctBarra(s.v, x.total)}%;background:${s.cor}"></i></span><b>${fmtBRL(s.v)}</b></div>`).join('')}</div>` : ''}
         <div class="cat-lista">
           ${[...x.ls].sort((a, b) => b.data.localeCompare(a.data)).map((l) => `
             <button class="lanc" data-lanc="${l.id}">
               <span class="lanc-txt"><b>${esc(l.descricao)}</b>
                 <small>${fmtDia(l.data)} · ${classePorId(l.classe_id)?.pai_id ? esc(classePorId(l.classe_id).nome) + ' · ' : ''}${esc(l.conta || catPorId.get(l.categoria_id)?.nome || '')} · <span class="tag ${l.escopo === 'empresa' ? 'empresa' : ''}">${LADO[l.escopo] || 'Pessoal'}</span></small></span>
-              <span class="lanc-valor">${fmtBRL(l.valor)}</span>
+              <span class="lanc-valor ${valorLiq(l) < 0 ? 'pos' : ''}">${valorLiq(l) < 0 ? '+ ' : ''}${fmtBRL(l.valor)}</span>
             </button>`).join('')}
         </div>
       </details>`).join('')}
@@ -3756,7 +3787,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
   const ehRec = (l) => l.destino === 'receita' || l.destino === 'rendimento';
   const desp = lancPer.filter((l) => l.destino === 'despesa');
   const rec = lancPer.filter(ehRec);
-  const soma = (ls) => ls.reduce((s, l) => s + l.valor, 0);
+  const soma = (ls) => ls.reduce((s, l) => s + valorLiq(l), 0);
   const cab = (titulo, sub = '') => `<div class="mf-cab"><div><h2>${titulo}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`;
   const vazio = (txt) => `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${txt}</span></div>`;
   const legIcones = (fatias) => `<ul class="mf-leg-cat">${fatias.slice(0, 8).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini', f.cor)}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`;
@@ -3873,8 +3904,8 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
     const ult = new Date(`${hojeIso.startsWith(`${ano}-${pad2(mes)}`) ? hojeIso : isoFim(ano, mes)}T12:00`);
     const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(ult); d.setDate(d.getDate() - 6 + i); return isoDe(d); });
     const doTipo = (l) => (tipo === 'receita' ? ehRec(l) : l.destino === 'despesa');
-    const noDia = (iso) => S.data.lancamentos.filter((l) => doTipo(l) && l.data === iso).reduce((s, l) => s + l.valor, 0);
-    const acum = (iso) => S.data.lancamentos.filter((l) => doTipo(l) && l.data.slice(0, 7) === iso.slice(0, 7) && l.data <= iso).reduce((s, l) => s + l.valor, 0);
+    const noDia = (iso) => S.data.lancamentos.filter((l) => doTipo(l) && l.data === iso).reduce((s, l) => s + valorLiq(l), 0);
+    const acum = (iso) => S.data.lancamentos.filter((l) => doTipo(l) && l.data.slice(0, 7) === iso.slice(0, 7) && l.data <= iso).reduce((s, l) => s + valorLiq(l), 0);
     const cor = tipo === 'receita' ? cssVar('--c-receita') : cssVar('--c-despesa');
     novo('g-7d', {
       data: { labels: dias.map(fmtDia), datasets: [
@@ -3912,7 +3943,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => fmtBRL(c.parsed.x) } } },
         scales: { x: eixoY, y: { grid: { display: false }, ticks: { color: muted } } } },
     });
-    const lado = (p, e) => S.data.lancamentos.filter((l) => l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`) && (e ? l.escopo === 'empresa' : l.escopo !== 'empresa')).reduce((s, l) => s + l.valor, 0);
+    const lado = (p, e) => S.data.lancamentos.filter((l) => l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`) && (e ? l.escopo === 'empresa' : l.escopo !== 'empresa')).reduce((s, l) => s + valorLiq(l), 0);
     novo('g-lado', {
       type: 'bar',
       data: { labels: meses12.map(rotuloMesCurto), datasets: [
@@ -3936,7 +3967,7 @@ function saudeFinanceira(ano, mes) {
   const lancs = tot.flatMap((t) => t.doMes).filter((l) => l.destino === 'despesa');
   const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
   const sobra = rec ? (rec - desp) / rec : 0;
-  const comprom = rec ? lancs.filter((l) => ['fixa', 'parcelada'].includes(recorrenciaDe(l))).reduce((s, l) => s + l.valor, 0) / rec : 1;
+  const comprom = rec ? lancs.filter((l) => ['fixa', 'parcelada'].includes(recorrenciaDe(l))).reduce((s, l) => s + valorLiq(l), 0) / rec : 1;
   const classif = lancs.length ? lancs.filter((l) => l.classe_id).length / lancs.length : 0;
   const saldo = contasBancarias().reduce((s, c) => s + saldoConta(c, isoFim(ano, mes)), 0);
   const mediaDesp = desp / 3 || 0;
@@ -4101,7 +4132,7 @@ function renderGraficos(main, ano, mes, aba) {
   rosca('g-rec', fatiasR);
 
   if (temPesEmp) {
-    const lado = (p, e) => S.data.lancamentos.filter((l) => l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`) && (e ? l.escopo === 'empresa' : l.escopo !== 'empresa')).reduce((s, l) => s + l.valor, 0);
+    const lado = (p, e) => S.data.lancamentos.filter((l) => l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`) && (e ? l.escopo === 'empresa' : l.escopo !== 'empresa')).reduce((s, l) => s + valorLiq(l), 0);
     novo('g-lado', {
       type: 'bar',
       data: {
@@ -4226,14 +4257,18 @@ function editarCategoria(opcoes) {
 
 /* ============================================ blocos usados nas páginas */
 /** Ranking de categorias (principal): barra, valor e % do total. */
+/** Largura de barra em %: nunca negativa nem infinita (categoria só com estorno fecha em zero ou menos). */
+/** % sobre o que foi gasto (categorias positivas); a que fechou negativa (só estorno) mostra "estorno". */
+const pctTexto = (v, base) => (v < 0 ? 'estorno' : `${base > 0 ? Math.round((v / base) * 100) : 0}%`);
+const pctBarra = (v, total) => (total > 0 ? Math.max(0, Math.min(100, (v / total) * 100)) : 0);
 function blocoRanking(lancs, vazio = 'Nenhum gasto no período.') {
-  const total = lancs.reduce((s, l) => s + l.valor, 0);
+  const total = lancs.reduce((s, l) => s + valorLiq(l), 0);
   const m = new Map();
   for (const l of lancs) {
     const c = raizClasse(classePorId(l.classe_id));
     const k = c?.id || '';
     const x = m.get(k) || { c, v: 0, n: 0 };
-    x.v += l.valor; x.n += 1; m.set(k, x);
+    x.v += valorLiq(l); x.n += 1; m.set(k, x);
   }
   const lista = [...m.values()].sort((a, b) => b.v - a.v);
   const maior = Math.max(1, ...lista.map((x) => x.v));
@@ -4241,15 +4276,15 @@ function blocoRanking(lancs, vazio = 'Nenhum gasto no período.') {
   return `<ol class="ranking">${lista.map((x, i) => `<li>
       <span class="ranking-pos">${i + 1}</span>${iconeCat(x.c)}
       <div class="ranking-txt"><b>${esc(x.c?.nome || 'Sem categoria')}</b><small>${x.n} ${x.n === 1 ? 'compra' : 'compras'}</small>
-        <span class="ranking-barra"><i style="width:${(x.v / maior) * 100}%;background:${x.c?.cor || '#94a3b8'}"></i></span></div>
-      <div class="ranking-val"><b>${fmtBRL(x.v)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}%</small></div>
+        <span class="ranking-barra"><i style="width:${pctBarra(x.v, maior)}%;background:${x.c?.cor || '#94a3b8'}"></i></span></div>
+      <div class="ranking-val"><b>${fmtBRL(x.v)}</b><small>${pctTexto(x.v, lista.reduce((t, y) => t + Math.max(0, y.v), 0))}</small></div>
     </li>`).join('')}</ol>`;
 }
 
 /** Fixa × parcelada × variável: rosca + legenda. */
 function dadosRecorrencia(lancs) {
   const t = { fixa: 0, parcelada: 0, variavel: 0 };
-  for (const l of lancs) t[recorrenciaDe(l)] += l.valor;
+  for (const l of lancs) t[recorrenciaDe(l)] += valorLiq(l);
   return Object.entries(t).map(([k, v]) => ({ k, nome: RECORRENCIAS[k], cor: COR_RECORRENCIA[k], v }));
 }
 function blocoRecorrencia(lancs, id) {
@@ -4352,7 +4387,8 @@ function abrirFatura(cat, ano, mes) {
   const lim = limiteCartao(cat);
   const limite = Number(cat.limite) || 0;
   const emAberto = lim ? lim.usado : f.total;
-  const efetivadas = f.compras.filter((l) => l.data <= isoHoje()).reduce((s, l) => s + l.valor, 0);
+  const hojeF = isoHoje(); // estornos abatem também aqui, senão "Pendentes" (total − efetivadas) fica negativo
+  const efetivadas = f.compras.filter((l) => l.data <= hojeF).reduce((s, l) => s + l.valor, 0) - f.estornos.filter((l) => l.data <= hojeF).reduce((s, l) => s + l.valor, 0);
   janela(`Fatura de ${MESES[mes - 1]} ${ano}`, `
     <div class="mf-fat-topo">
       <div class="rosca mf-rosca"><canvas id="g-fat-lim"></canvas><div class="rosca-centro"><strong>${fmtBRL(limite || f.total)}</strong><span>${limite ? 'Limite' : 'Fatura'}</span></div></div>
@@ -4413,7 +4449,7 @@ function abrirEvolucao(cat, ano, mes) {
   const dias = [];
   for (let d = new Date(ini + 'T12:00'); isoDe(d) <= fim; d.setDate(d.getDate() + 1)) dias.push(isoDe(d));
   const compras = S.data.lancamentos.filter((l) => l.categoria_id === cat.id && l.destino === 'despesa' && l.data >= ini && l.data <= fim);
-  const porDia = dias.map((d) => compras.filter((l) => l.data === d).reduce((s, l) => s + l.valor, 0));
+  const porDia = dias.map((d) => compras.filter((l) => l.data === d).reduce((s, l) => s + valorLiq(l), 0));
   let acc = 0;
   const acum = porDia.map((v) => (acc += v));
   janela('Evolução', `<p class="sub">Compras de ${fmtDia(ini)} a ${fmtDia(fim)}: ${fmtBRL(acc)}</p><div class="canvas-box" style="height:320px"><canvas id="g-evol-fat"></canvas></div>
@@ -4447,7 +4483,7 @@ function renderCartao(main, ano, mes, id) {
   // linha "Fatura" no fim de cada dia: o total da fatura até aquele dia
   const faturaAte = (dia) => {
     const ciclo = ext.tudo ? null : fat;
-    return S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && l.data <= dia && (ciclo ? l.data >= ciclo.ini : l.data.slice(0, 7) === dia.slice(0, 7))).reduce((s, l) => s + l.valor, 0);
+    return S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && l.data <= dia && (ciclo ? l.data >= ciclo.ini : l.data.slice(0, 7) === dia.slice(0, 7))).reduce((s, l) => s + valorLiq(l), 0);
   };
   const ultimas = [...compras].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 8);
 
@@ -4462,11 +4498,11 @@ function renderCartao(main, ano, mes, id) {
         ${atalhos([['ajustar', 'tune', 'Ajustar'], ['modelo', 'palette', 'Modelo'], ['faturas', 'receipt_long', 'Faturas'], ['evolucao', 'monitoring', 'Evolução']])}
         <section class="card">
           <div class="mf-cab"><div><h2>Ranking categorias</h2><p class="sub">Fatura de ${MESES[mes - 1].toLowerCase()}</p></div></div>
-          ${blocoRanking(compras, 'Nenhuma compra nesta fatura.')}
+          ${blocoRanking(fat ? fat.despesas : compras, 'Nenhuma compra nesta fatura.')}
         </section>
         <section class="card">
           <div class="mf-cab"><h2>Despesas por recorrência</h2></div>
-          ${blocoRecorrencia(compras, 'g-rec-cartao')}
+          ${blocoRecorrencia(fat ? fat.despesas : compras, 'g-rec-cartao')}
         </section>
         ${terminando.length ? `<section class="card">
           <div class="mf-cab"><div><h2>Parcelas</h2><p class="sub">Quanto falta de cada compra parcelada</p></div></div>
@@ -4514,7 +4550,7 @@ function renderCartao(main, ano, mes, id) {
   const canvas = main.querySelector('#g-faturas');
   if (canvas && window.Chart) {
     const meses = Array.from({ length: 12 }, (_, i) => { const d = new Date(ano, mes - 12 + i, 1); return { ano: d.getFullYear(), mes: d.getMonth() + 1 }; });
-    const vals = meses.map((p) => { const f = faturaDoMes(cat, p.ano, p.mes); return f ? f.total : S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`)).reduce((s, l) => s + l.valor, 0); });
+    const vals = meses.map((p) => { const f = faturaDoMes(cat, p.ano, p.mes); return f ? f.total : S.data.lancamentos.filter((l) => l.categoria_id === id && l.destino === 'despesa' && String(l.data).startsWith(`${p.ano}-${pad2(p.mes)}`)).reduce((s, l) => s + valorLiq(l), 0); });
     const cor = cssVar('--azul');
     S.charts.push(new Chart(canvas, {
       type: 'bar',
@@ -4533,10 +4569,10 @@ function renderConta(main, ano, mes, id) {
   const hoje = isoHoje();
   const m = movimentoConta(cat, ano, mes);
   const doMes = S.data.lancamentos.filter((l) => l.categoria_id === id && String(l.data).startsWith(pre));
-  const soma = (ls) => ls.reduce((s, l) => s + l.valor, 0);
+  const soma = (ls) => ls.reduce((s, l) => s + valorLiq(l), 0);
   const ef = (ls) => soma(ls.filter((l) => l.data <= hoje)), pe = (ls) => soma(ls.filter((l) => l.data > hoje));
-  const rec = doMes.filter((l) => l.destino !== 'transferencia' && sentidoDe(l) === 'entrada');
-  const desp = doMes.filter((l) => l.destino !== 'transferencia' && sentidoDe(l) === 'saida');
+  const rec = doMes.filter((l) => l.destino !== 'transferencia' && l.destino !== 'despesa' && sentidoDe(l) === 'entrada');
+  const desp = doMes.filter((l) => l.destino !== 'transferencia' && (sentidoDe(l) === 'saida' || l.destino === 'despesa')); // estorno entra aqui, com sinal menos
   const tEnt = doMes.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'entrada');
   const tSai = doMes.filter((l) => l.destino === 'transferencia' && sentidoDe(l) === 'saida');
   const temSaldo = cat.saldo_inicial !== null && cat.saldo_inicial !== undefined;
@@ -4803,7 +4839,7 @@ function renderClassificar(main, ano, mes) {
     .map(([base, ls]) => {
       const conta = S.data.categorias.find((c) => c.id === ls[0].categoria_id);
       const sug = sugerirClasse(ls[0].descricao, tipo, ls[0].escopo || escopoDaConta(conta));
-      return { base, ls, total: ls.reduce((s, l) => s + l.valor, 0), sug: sug.classe_id && classePorId(sug.classe_id) ? sug : null };
+      return { base, ls, total: ls.reduce((s, l) => s + valorLiq(l), 0), sug: sug.classe_id && classePorId(sug.classe_id) ? sug : null };
     })
     // primeiro o que resolve mais de uma vez (mais lançamentos), depois o maior valor
     .sort((a, b) => b.ls.length - a.ls.length || b.total - a.total);
@@ -5859,7 +5895,7 @@ function relIntervalo(f) {
 const relNum = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
 const relTipoDe = (l) => (l.destino === 'despesa' ? 'Despesa' : l.destino === 'transferencia' ? 'Transferência' : l.destino === 'investimento' ? 'Investimento' : l.destino === 'rendimento' ? 'Rendimento' : 'Receita');
 /** Em "Todas" e "Transferências" o valor leva sinal (entrada +, saída −); nas outras, o total é positivo. */
-const relValor = (f, l) => (f.tipo === 'todas' || f.tipo === 'transferencias' ? (sentidoDe(l) === 'entrada' ? l.valor : -l.valor) : l.valor);
+const relValor = (f, l) => (f.tipo === 'todas' || f.tipo === 'transferencias' ? (sentidoDe(l) === 'entrada' ? l.valor : -l.valor) : valorLiq(l)); // estorno abate em "Despesas"
 const relChaveClasse = (l) => (l.classe_id ? (raizClasse(classePorId(l.classe_id))?.id || l.classe_id) : 'sem');
 
 function relLancamentos(f) {
@@ -6049,7 +6085,8 @@ function desenharRelatorio(res, f) {
   const grupos = relAgrupar(f, lista);
   const total = grupos.reduce((s, g) => s + g.total, 0);
   const comSinal = f.tipo === 'todas' || f.tipo === 'transferencias';
-  const maior = lista.reduce((a, l) => (l.valor > a.valor ? l : a), lista[0]);
+  const semEstorno = lista.filter((l) => valorLiq(l) > 0); // estorno não é a "maior transação"
+  const maior = (semEstorno.length ? semEstorno : lista).reduce((a, l) => (l.valor > a.valor ? l : a), (semEstorno.length ? semEstorno : lista)[0]);
   const meses = new Set(lista.map((l) => String(l.data).slice(0, 7))).size;
   const clsValor = (v) => (comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : '');
   const fmtV = (v) => fmtBRL(v);

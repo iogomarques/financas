@@ -3,7 +3,7 @@
 // Separação pessoal × empresa é por LANÇAMENTO (não por conta): a mesma conta pode ter os dois.
 // Ordem para decidir o lado de um lançamento:
 //   1. lado escolhido na regra  →  2. lado padrão da categoria  →  3. o que já estava no lançamento
-import { normDesc } from './extrato.js?v=20261213113633';
+import { normDesc } from './extrato.js?v=20261213115242';
 
 /** Sugestões para começar: [nome, cor, lado padrão ('empresa' | 'pessoal' | null = depende)] */
 export const CLASSES_SUGERIDAS = [
@@ -47,6 +47,9 @@ const GENERICAS = new Set(`
 export function palavrasChave(descricao) {
   return textoBase(descricao).split(' ').filter((p) => p.length >= 3 && !GENERICAS.has(p));
 }
+
+/** Palavras de estorno/devolução de compra no cartão (não é pagamento da fatura). */
+export const RE_ESTORNO = /estorno|devolu[cç]|devolvid|cancelamento|reembols|ressarc/i;
 
 // Primeiras palavras comuns demais para identificar sozinhas (precisam da segunda palavra)
 const COMUNS = new Set('mercado supermercado posto farmacia drogaria padaria restaurante lanchonete loja lojas auto casa comercial distribuidora banco clinica'.split(' '));

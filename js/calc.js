@@ -139,7 +139,8 @@ export function aplicarLancamentos(meses, lancamentos) {
     const campo = l.destino === 'despesa' ? 'cat:' + l.categoria_id : l.destino;
     const s = somas.get(k).campos;
     s[campo] = s[campo] || { total: 0, n: 0 };
-    s[campo].total += Number(l.valor);
+    // estorno (despesa que entra, ex.: compra devolvida no cartão) diminui o gasto do mês
+    s[campo].total += l.destino === 'despesa' && l.sentido === 'entrada' ? -Number(l.valor) : Number(l.valor);
     s[campo].n += 1;
   }
   for (const [k, { ano, mes, campos }] of somas) {

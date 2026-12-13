@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave } from './classes.js?v=20261213113633';
-import { lerExtrato, normDesc } from './extrato.js?v=20261213113633';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261213113633';
+import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261213115242';
+import { lerExtrato, normDesc } from './extrato.js?v=20261213115242';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261213115242';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -384,7 +384,9 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       let destino;
       if (tipoTransf === 'propria' || par) destino = 'transferencia';
       else if (tipoTransf === 'fatura') destino = conta.tipo === 'credito' || temCartaoNoMes(conta, l.data) ? 'transferencia' : 'despesa';
-      else if (conta.tipo === 'credito' && !saida) destino = 'transferencia'; // pagamento recebido no cartão
+      // crédito no cartão: estorno de compra diminui o gasto (despesa que entra); o resto (pagamento recebido) é transferência.
+      // Na dúvida fica transferência: um pagamento lido como estorno abateria a fatura inteira das despesas.
+      else if (conta.tipo === 'credito' && !saida) destino = (l.estorno || RE_ESTORNO.test(desc)) && !/pagamento|pagto|pgto/.test(desc) ? 'despesa' : 'transferencia';
       else if (saida) destino = 'despesa';
       else destino = /remuneracao|rendimento|juros sobre/.test(desc) ? 'rendimento' : 'receita';
       x.destino = destino;
@@ -521,7 +523,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       const novos = plano.linhas.map((x) => {
         const conta = ids.get(x.conta.id) || x.conta;
         const { l } = x;
-        const parc = x.destino !== 'despesa' ? null
+        const parc = x.destino !== 'despesa' || l.valor > 0 ? null // estorno (entra no cartão) não é parcela
           : l.parcelas ? { parcela: l.parcela, parcelas: l.parcelas }
           : ctx.detectarParcela(l.descricao, { cartao: conta.tipo === 'credito' });
         return {
