@@ -2347,6 +2347,31 @@ dialog[open]::backdrop { animation: folha-fade .18s ease-out; }
   main { padding: 0 !important; margin: 0 !important; }
   .rel-item-txt b, .rel-item-txt small { white-space: normal; }
 }
+/* relatório para imprimir / PDF (Buscar e relatórios): só aparece no papel */
+.rel-impressao { display: none; }
+@media print {
+  @page { margin: 14mm 12mm; }
+  main:has(.rel-impressao) > :not(.rel-res), .rel-res > :not(.rel-impressao) { display: none !important; }
+  .rel-impressao { display: block !important; color: #111 !important; font-size: 10pt; }
+  .rel-impressao * { color: inherit !important; background: transparent !important; }
+  .ri-cab p, .ri-filtros dt, .ri-resumo dt, .ri-tabela th { color: #555 !important; }
+  .ri-cab h1 { font-size: 16pt; margin: 0 0 2pt; }
+  .ri-cab p { margin: 0 0 10pt; color: #555; font-size: 9pt; }
+  .ri-filtros, .ri-resumo { display: flex; flex-wrap: wrap; gap: 4pt 18pt; margin: 0 0 10pt; }
+  .ri-filtros div, .ri-resumo div { display: flex; flex-direction: column; }
+  .ri-filtros dt, .ri-resumo dt { font-size: 8pt; color: #666; text-transform: uppercase; letter-spacing: .03em; }
+  .ri-filtros dd, .ri-resumo dd { margin: 0; font-weight: 600; }
+  .ri-resumo { border: 1px solid #ccc; border-radius: 6pt; padding: 6pt 10pt; }
+  .ri-resumo dd { font-size: 12pt; }
+  .ri-tabela { width: 100%; border-collapse: collapse; }
+  .ri-tabela th, .ri-tabela td { text-align: left; padding: 3pt 4pt; border-bottom: 1px solid #ddd; vertical-align: top; }
+  .ri-tabela th { font-size: 8pt; color: #555; text-transform: uppercase; border-bottom: 1.5px solid #333; }
+  .ri-tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ri-tabela td:first-child { white-space: nowrap; }
+  .ri-tabela thead { display: table-header-group; }
+  .ri-tabela tr { break-inside: avoid; }
+  .ri-tabela tfoot td { font-weight: 700; border-top: 1.5px solid #333; border-bottom: none; }
+}
 .rel-datas[hidden], .rel-mes[hidden] { display: none; }
 @media (max-width: 700px) {
   .so-desktop-txt { display: none; }

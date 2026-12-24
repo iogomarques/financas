@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224172317';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224172317';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224172317';
-import { lerPlanilha } from './importer.js?v=20261224172317';
-import { normDesc } from './extrato.js?v=20261224172317';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224172317';
-import { ILUSTRA } from './ilustra.js?v=20261224172317';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224172317';
-import { CORES_CATEGORIA } from './icones.js?v=20261224172317';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224172317';
-import { abrirImportacaoLote } from './importar.js?v=20261224172317';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224174110';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224174110';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224174110';
+import { lerPlanilha } from './importer.js?v=20261224174110';
+import { normDesc } from './extrato.js?v=20261224174110';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224174110';
+import { ILUSTRA } from './ilustra.js?v=20261224174110';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224174110';
+import { CORES_CATEGORIA } from './icones.js?v=20261224174110';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224174110';
+import { abrirImportacaoLote } from './importar.js?v=20261224174110';
 
 const app = document.getElementById('app');
 const S = {
@@ -1753,7 +1753,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
     const pa = anterior(ano, mes);
     const hojeIso = isoHoje();
     const fimMes = isoFim(ano, mes);
-    const ini = saldoEm(isoFim(pa.ano, pa.mes));
+    const ini = contasSaldo.reduce((s2, c) => s2 + saldoConta(c, isoFim(pa.ano, pa.mes), true), 0);
     const atual = saldoEm(hojeIso.startsWith(pre) ? hojeIso : fimMes);
     const prev = saldoEm(fimMes);
     const porDia = new Map();
@@ -2197,8 +2197,19 @@ const isoFim = (ano, mes) => `${ano}-${pad2(mes)}-${pad2(new Date(ano, mes, 0).g
 const comSinal = (l) => (sentidoDe(l) === 'entrada' ? l.valor : -l.valor);
 
 /** Saldo da conta no fim do dia `ate` (AAAA-MM-DD). O saldo inicial vale a partir de `saldo_desde`. */
-function saldoConta(cat, ate) {
+function saldoConta(cat, ate, abertura = false) {
   const desde = cat.saldo_desde || '0000-00-00';
+  // Antes do mês do saldo inicial a conta ainda não tem histórico no site: saldo 0, em vez de repetir o
+  // saldo inicial em todos os meses passados (ex.: o saldo de 02/01/2026 aparecia em 2025 inteiro).
+  // abertura = "saldo com que o mês seguinte abre": o fim do mês anterior ao saldo inicial devolve o
+  // saldo inicial (é o "saldo anterior" do primeiro extrato), para o 1º mês abrir com o valor certo.
+  if (cat.saldo_desde) {
+    const inicioMes = `${desde.slice(0, 7)}-01`;
+    if (ate < inicioMes) {
+      const [a, m] = desde.split('-').map(Number), pa = anterior(a, m);
+      if (!(abertura && ate >= isoFim(pa.ano, pa.mes))) return 0;
+    }
+  }
   let s = Number(cat.saldo_inicial || 0);
   for (const l of S.data.lancamentos) {
     if (l.categoria_id === cat.id && l.data >= desde && l.data <= ate) s += comSinal(l);
@@ -2220,7 +2231,7 @@ function movimentoConta(cat, ano, mes) {
     else r.despesas += l.valor;
   }
   const pa = anterior(ano, mes);
-  r.saldoInicio = saldoConta(cat, isoFim(pa.ano, pa.mes));
+  r.saldoInicio = saldoConta(cat, isoFim(pa.ano, pa.mes), true);
   r.saldoFim = saldoConta(cat, isoFim(ano, mes));
   return r;
 }
@@ -2720,7 +2731,7 @@ function renderResumo(main, ano, mes) {
   const nConf = conferir(`${ano}-${pad2(mes)}`).length;
   // Saldo como no Minhas Finanças: inicial (fim do mês anterior) → atual (hoje) → previsto (fim do mês)
   const somaSaldo = (ate) => contas.reduce((s, c) => s + saldoConta(c, ate), 0);
-  const sIni = somaSaldo(isoFim(pa.ano, pa.mes));
+  const sIni = contas.reduce((s, c) => s + saldoConta(c, isoFim(pa.ano, pa.mes), true), 0);
   const sAtual = ehMesAtual ? somaSaldo(hojeIso) : somaSaldo(fimMes);
   const sPrev = somaSaldo(fimMes);
 
@@ -2922,7 +2933,7 @@ function renderContas(main, ano, mes) {
   const fimMes = isoFim(ano, mes);
   const pa = anterior(ano, mes);
   // Como no Minhas Finanças: saldo no início do mês, saldo de hoje e o previsto para o fim do mês
-  const linhas = contas.map((c) => ({ c, m: movimentoConta(c, ano, mes), ini: saldoConta(c, isoFim(pa.ano, pa.mes)), atual: saldoConta(c, ehMesAtual ? hojeIso : fimMes), prev: saldoConta(c, fimMes) }));
+  const linhas = contas.map((c) => ({ c, m: movimentoConta(c, ano, mes), ini: saldoConta(c, isoFim(pa.ano, pa.mes), true), atual: saldoConta(c, ehMesAtual ? hojeIso : fimMes), prev: saldoConta(c, fimMes) }));
   const soma = (f) => linhas.reduce((s, x) => s + f(x), 0);
   const recEf = soma((x) => x.m.receitas), despEf = soma((x) => x.m.despesas);
 
@@ -3861,7 +3872,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
   const contas = contasBancarias();
   const p0 = periodo[0], pN = periodo[periodo.length - 1];
   const antIni = anterior(p0.ano, p0.mes);
-  const sIni = contas.reduce((s, c) => s + saldoConta(c, isoFim(antIni.ano, antIni.mes)), 0);
+  const sIni = contas.reduce((s, c) => s + saldoConta(c, isoFim(antIni.ano, antIni.mes), true), 0);
   const sFim = contas.reduce((s, c) => s + saldoConta(c, isoFim(pN.ano, pN.mes)), 0);
   const totRec = soma(rec), totDesp = soma(desp);
   const saude = aba === 'outros' ? saudeFinanceira(ano, mes) : null;
@@ -5411,7 +5422,8 @@ function renderAnoResumo(main, ano) {
   const melhor = pega('saldoMes', true), pior = pega('saldoMes', false);
   const maisGasto = pega('totalDesp', true), maisReceita = pega('receita', true);
   const nomeMes = (l) => (l ? MESES[l.mes - 1] : '—');
-  const temAnt = stAnt.mesesComDados > 0;
+  // compara com o ano anterior só se ele tiver ao menos metade dos meses deste (1 mês contra 12 dava "↓ 9073%")
+  const temAnt = stAnt.mesesComDados > 0 && stAnt.mesesComDados * 2 >= st.mesesComDados;
   const vsAnt = `vs ${ano - 1}`;
 
   // Para onde foi a receita do ano
@@ -6179,6 +6191,37 @@ function desenharRelatorio(res, f) {
     </${lote.ligado ? 'label' : 'button'}>`;
   };
   const tempo = f.grupo === 'mes' || f.grupo === 'dia';
+  // Versão para imprimir / salvar em PDF: escondida na tela; no papel substitui a tela inteira por um relatório limpo
+  // (filtros usados, resumo e uma tabela com todas as transações em ordem de data, com o total no fim).
+  const filtrosTxt = [
+    ['Período e tipo', relDescricao(f)],
+    f.texto ? ['Busca', `“${f.texto}”`] : null,
+    ['Contas', f.contas.length ? f.contas.map((id) => contaPorId(id)?.nome).filter(Boolean).join(', ') : 'Todas'],
+    f.classes.length ? ['Categorias', f.classes.map((id) => (id === 'sem' ? 'Sem categoria' : nomeClasse(classePorId(id)))).filter(Boolean).join(', ')] : null,
+    f.lado !== 'todos' ? ['Lado', LADO[f.lado] || f.lado] : null,
+    f.min !== '' || f.max !== '' ? ['Valor', `${f.min !== '' ? `de ${fmtBRL(Number(f.min))}` : ''}${f.max !== '' ? ` até ${fmtBRL(Number(f.max))}` : ''}`.trim()] : null,
+  ].filter(Boolean);
+  const agora = new Date();
+  const cronologica = [...lista].sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  const impressao = `<section class="rel-impressao" aria-hidden="true">
+    <header class="ri-cab"><div><h1>Relatório de transações</h1><p>Finanças Marques · gerado em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p></div></header>
+    <dl class="ri-filtros">${filtrosTxt.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <dl class="ri-resumo">
+      <div><dt>Total</dt><dd>${fmtV(total)}</dd></div>
+      <div><dt>Transações</dt><dd>${lista.length.toLocaleString('pt-BR')}</dd></div>
+      <div><dt>Média por mês</dt><dd>${fmtV(total / Math.max(1, meses))}</dd></div>
+      <div><dt>Maior</dt><dd>${fmtBRL(maior.valor)}</dd></div>
+    </dl>
+    <table class="ri-tabela">
+      <thead><tr><th>Data</th><th>Descrição</th><th>Conta</th><th>Categoria</th><th>Lado</th><th class="num">Valor</th></tr></thead>
+      <tbody>${cronologica.map((l) => {
+        const c = classePorId(l.classe_id);
+        return `<tr><td>${String(l.data).split('-').reverse().join('/')}</td><td>${esc(l.descricao || '(sem descrição)')}</td><td>${esc(contaPorId(l.categoria_id)?.nome || l.conta || '')}</td>
+          <td>${c ? esc(nomeClasse(c)) : l.destino === 'transferencia' ? 'Transferência' : 'Sem categoria'}</td><td>${esc(LADO[l.escopo] || '')}</td><td class="num">${fmtV(relValor(f, l))}</td></tr>`;
+      }).join('')}</tbody>
+      <tfoot><tr><td colspan="5">Total (${lista.length.toLocaleString('pt-BR')} ${lista.length === 1 ? 'transação' : 'transações'})</td><td class="num">${fmtV(total)}</td></tr></tfoot>
+    </table>
+  </section>`;
   res.innerHTML = `
     <p class="rel-desc">${esc(relDescricao(f))}${f.texto ? ` · busca: “${esc(f.texto)}”` : ''}</p>
     <div class="kpis-linha rel-kpis">
@@ -6226,7 +6269,8 @@ function desenharRelatorio(res, f) {
       </div>` : ''}
       <div class="rel-lista">${ordenada.slice(0, REL_LIMITE_LISTA).map(linhaLanc).join('')}</div>
       ${lista.length > REL_LIMITE_LISTA ? `<button type="button" class="btn rel-mais" data-rel="mais">Mostrar todas (${lista.length.toLocaleString('pt-BR')})</button>` : ''}
-    </section>`;
+    </section>
+    ${impressao}`;
 
   // gráfico
   const canvas = res.querySelector('#g-rel');
