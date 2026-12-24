@@ -465,6 +465,25 @@ function lerFaturaEmpresa(linhas) {
   };
 }
 
+/**
+ * Santander: saldo da aplicação automática (ContaMax) no fim do mês do extrato, da linha do resumo
+ * "(+) Saldo de Investimentos com Resgate Automático**". Sem essa linha, mas com o quadro do ContaMax,
+ * o saldo é zero (tudo foi resgatado no mês). Sem nenhum dos dois: null (a conta não usa aplicação automática).
+ */
+function saldoInvestAuto(linhas, movs) {
+  const datas = movs.map((m) => m.data).filter(Boolean).sort();
+  if (!datas.length) return null;
+  const [a, m] = datas[datas.length - 1].split('-').map(Number);
+  const data = `${a}-${pad2(m)}-${pad2(new Date(a, m, 0).getDate())}`;
+  const ate = datas[datas.length - 1]; // até onde o extrato vai (parcial do dia 15 × fechado do dia 31)
+  const res = linhas.find((l) => /saldo de investimentos com resgate autom/i.test(l.texto));
+  if (res) {
+    const v = [...res.blocos].reverse().map((b) => valorBR(b.s)).find(Number.isFinite);
+    return v !== undefined ? { saldo: v, data, ate } : null;
+  }
+  return linhas.some((l) => /^(cdb )?contamax empresarial$/i.test(l.texto)) ? { saldo: 0, data, ate } : null;
+}
+
 const BANCOS_PDF = [[/santander/i, 'Santander'], [/ita[uú]/i, 'Itaú'], [/bradesco/i, 'Bradesco'], [/banco do brasil|\bbb\.com/i, 'Banco do Brasil'],
   [/caixa econ/i, 'Caixa'], [/nubank|nu pagamentos/i, 'Nubank'], [/banco inter\b/i, 'Inter'], [/sicoob/i, 'Sicoob'], [/sicredi/i, 'Sicredi'], [/c6 ?bank/i, 'C6 Bank']];
 
@@ -483,6 +502,7 @@ export async function lerPDF(file) {
     : /empresarial|vendas pj|\bconta pj\b|pessoa jur[ií]dica/i).test(topo) ? 'pj' : 'pf';
   if (!r.banco && /esfera\.com/i.test(texto)) r.banco = 'Santander';
   r.consolidado = /extrato consolidado/i.test(topo);
+  if (!r.cartao) r.investAuto = saldoInvestAuto(linhas, r.linhas);
   // Titular (nome que aparece logo acima de "Agência  Conta Corrente"): serve só para reconhecer
   // Pix/TED para o próprio nome como transferência entre as contas da pessoa, e não gasto
   const iAg = linhas.findIndex((l) => l.pagina <= 3 && /ag[eê]ncia/i.test(l.texto) && /conta corrente/i.test(l.texto));

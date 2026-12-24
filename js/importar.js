@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261224155108';
-import { lerExtrato, normDesc } from './extrato.js?v=20261224155108';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261224155108';
+import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261224171412';
+import { lerExtrato, normDesc } from './extrato.js?v=20261224171412';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261224171412';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -463,6 +463,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
     }
     const ordem = [...porArquivo.entries()].sort((a, b) => a[1].conta.localeCompare(b[1].conta) || primeiraData(lidos[a[0]].lido).localeCompare(primeiraData(lidos[b[0]].lido)));
     const classificaveis = linhas.filter((x) => ctx.tipoClasseDe(x.destino)).length || 1;
+    const qtdContaMax = linhas.filter((x) => x.conta.tipo === 'debito' && x.destino === 'transferencia' && /contamax/.test(normDesc(x.l.descricao))).length;
     dlg.innerHTML = `
       <form>
         <header><h2>Conferir e importar</h2></header>
@@ -478,6 +479,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
             ${plano.repetidasLote ? `<span class="tag">${plano.repetidasLote} repetidas entre arquivos (puladas)</span>` : ''}
             ${semCategoria ? `<span class="tag">${semCategoria} sem categoria (você escolhe em Classificar)</span>` : ''}
             ${plano.corrigirExistentes.length ? `<span class="tag">${plano.corrigirExistentes.length} lançamentos antigos viram transferência (par encontrado)</span>` : ''}
+            ${qtdContaMax ? `<span class="tag">${qtdContaMax} aplicações e resgates do ContaMax também entram na conta de investimento; o rendimento sai do saldo do extrato</span>` : ''}
           </div>
           ${repetidos.length ? `<p class="hint">${mi('content_copy')} ${repetidos.map((x) => `<b>${esc(x.nome)}</b> é igual a ${esc(x.repetidoDe)}`).join('; ')} — ${repetidos.length === 1 ? 'foi pulado' : 'foram pulados'}. Se era para ser outro mês, baixe de novo no banco.</p>` : ''}
           ${faturasGasto ? `<p class="hint">${mi('credit_card')} ${faturasGasto} ${faturasGasto === 1 ? 'pagamento de fatura entrou' : 'pagamentos de fatura entraram'} como gasto em <b>Cartões de crédito</b>, porque as compras do cartão desses meses não foram importadas. Se importar a fatura do cartão depois, o site troca sozinho (aviso em Classificar).</p>` : ''}
@@ -506,6 +508,107 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       e.preventDefault();
       await importar(plano);
     });
+  }
+
+  /**
+   * Aplicação automática do Santander (ContaMax). Cada aplicação/resgate da conta corrente entra também, ao contrário,
+   * na conta de investimento "ContaMax (<conta>)" (criada na primeira vez). O saldo do resumo do extrato
+   * ("Saldo de Investimentos com Resgate Automático") acerta o rendimento do mês: o que o banco mostra a mais é
+   * rendimento; a menos, IR/IOF. Diferença grande demais para ser rendimento não é lançada: vira aviso.
+   */
+  async function contaMax(plano, ids) {
+    const out = [];
+    const avisos = [];
+    let criadas = 0;
+    const sinal = (l) => (ctx.sentidoDe(l) === 'entrada' ? l.valor : -l.valor);
+    for (const g of grupos.filter((x) => !x.cartao)) {
+      const conta = ids.get(`nova:${g.chave}`) || S.data.categorias.find((x) => x.id === g.destino);
+      if (!conta) continue;
+      const movs = plano.linhas.filter((x) => (ids.get(x.conta.id) || x.conta).id === conta.id
+        && x.destino === 'transferencia' && /contamax/.test(normDesc(x.l.descricao)));
+      // um saldo por mês: o do extrato que vai mais longe (o parcial do dia 15 dá lugar ao fechado do dia 31)
+      const porMes = new Map();
+      for (const x of g.itens.map((i) => lidos[i]).filter((y) => !y.repetidoDe && y.lido.investAuto)) {
+        const s = x.lido.investAuto;
+        const atual = porMes.get(s.data);
+        if (!atual || String(s.ate) > String(atual.ate)) porMes.set(s.data, s);
+      }
+      const saldos = [...porMes.values()].sort((a, b) => a.data.localeCompare(b.data));
+      const nome = `ContaMax (${conta.nome})`.slice(0, 80);
+      let inv = S.data.categorias.find((c) => c.tipo === 'debito' && c.subtipo === 'investimento' && c.nome === nome);
+      if (!inv && !movs.length) continue; // esta conta não usa a aplicação automática
+      if (!inv) {
+        const desde = `${movs.map((x) => x.l.data).sort()[0].slice(0, 7)}-01`;
+        inv = await tentar(() => S.store.saveCategoria({
+          perfil_id: S.perfilId, nome, tipo: 'debito', subtipo: 'investimento', banco: conta.banco || null,
+          ordem: S.data.categorias.length + 1, ativo: true, saldo_inicial: 0, saldo_desde: desde,
+        }));
+        S.data.categorias.push(inv);
+        criadas++;
+      }
+      const escopo = conta.subtipo === 'empresa' ? 'empresa' : 'pessoal';
+      const doSite = S.data.lancamentos.filter((l) => l.categoria_id === inv.id);
+      const chavesSite = new Set(doSite.map((l) => l.chave).filter(Boolean));
+      const lanc = (data, descricao, valor, destino, sentido, chave) => {
+        const tipo = ctx.tipoClasseDe(destino);
+        const sug = tipo ? ctx.sugerirClasse(descricao, tipo, escopo) : null; // rendimento → Rendimentos; IR/IOF → Impostos > IOF
+        return {
+          perfil_id: S.perfilId, data, descricao, valor: Math.round(valor * 100) / 100, destino, categoria_id: inv.id,
+          classe_id: sug?.certeza ? sug.classe_id : null, sentido, escopo: sug?.certeza && sug.escopo ? sug.escopo : escopo,
+          origem: 'extrato', conta: inv.nome, chave, recorrencia: null, parcela: null, parcelas: null, portador: null,
+        };
+      };
+      const ajuste = (data, dif, chave) => (dif > 0
+        ? lanc(data, 'RENDIMENTO CONTAMAX (conferido com o extrato)', dif, 'rendimento', 'entrada', chave)
+        : lanc(data, 'IR/IOF CONTAMAX (conferido com o extrato)', -dif, 'despesa', 'saida', chave));
+      const novosInv = [];
+      for (const x of movs) {
+        const chave = `contamax:${x.l.chave}`;
+        if (chavesSite.has(chave)) continue; // espelho já gravado (ex.: só a linha da conta corrente foi apagada)
+        const aplicou = x.l.valor < 0;
+        novosInv.push(lanc(x.l.data, aplicou ? `APLICACAO CONTAMAX (vinda da ${conta.nome})` : `RESGATE CONTAMAX (para a ${conta.nome})`,
+          Math.abs(x.l.valor), 'transferencia', aplicou ? 'entrada' : 'saida', chave));
+      }
+      const doInv = [...doSite, ...novosInv];
+      const desde = inv.saldo_desde || '0000-00-00';
+      for (const s of saldos) {
+        if (s.data < desde) continue;
+        const calc = Number(inv.saldo_inicial || 0) + doInv.filter((l) => l.data >= desde && l.data <= s.data).reduce((t, l) => t + sinal(l), 0);
+        const dif = Math.round((s.saldo - calc) * 100) / 100;
+        if (Math.abs(dif) < 0.01) continue;
+        // a conta pode zerar no fim do mês (tudo resgatado): o limite olha também o que passou por ela no mês
+        const mes = s.data.slice(0, 7);
+        const aplicadoMes = doInv.filter((l) => l.destino === 'transferencia' && ctx.sentidoDe(l) === 'entrada' && l.data.startsWith(mes)).reduce((t, l) => t + l.valor, 0);
+        if (Math.abs(dif) > 5 + Math.max(Math.abs(s.saldo), Math.abs(calc), aplicadoMes) * 0.02) {
+          avisos.push(`${inv.nome}: o extrato mostra ${fmtBRL(s.saldo)} em ${s.data.split('-').reverse().join('/')}, mas o site calculou ${fmtBRL(calc)}. Falta importar algum mês? Nada foi lançado como rendimento.`);
+          continue;
+        }
+        const chave = `contamax:rend:${inv.id}:${mes}`;
+        const existente = doInv.find((l) => l.chave === chave);
+        if (!existente) {
+          const l = ajuste(s.data, dif, chave);
+          novosInv.push(l);
+          doInv.push(l);
+          continue;
+        }
+        // o mês já tinha ajuste (extrato parcial antes): corrige o mesmo lançamento em vez de criar outro com a mesma chave
+        const liquido = Math.round((sinal(existente) + dif) * 100) / 100;
+        const idx = doInv.indexOf(existente);
+        if (Math.abs(liquido) < 0.01) {
+          if (existente.id) await tentar(() => S.store.deleteLancamento(existente.id));
+          doInv.splice(idx, 1);
+          continue;
+        }
+        const l = { ...ajuste(s.data, liquido, chave), ...(existente.id ? { id: existente.id, user_id: existente.user_id } : {}) };
+        if (existente.id) {
+          const salvo = await tentar(() => S.store.saveLancamento(l));
+          Object.assign(S.data.lancamentos.find((x) => x.id === existente.id) || {}, salvo);
+        } else novosInv[novosInv.indexOf(existente)] = l;
+        doInv[idx] = l;
+      }
+      out.push(...novosInv);
+    }
+    return { extras: out, avisos, criadas };
   }
 
   async function importar(plano) {
@@ -551,6 +654,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
         }
       }
       // 2) movimentações, em partes (cada parte tenta de novo sozinha se a internet falhar)
+      const { extras: contaMaxNovos, avisos: avisosContaMax, criadas: contaMaxCriadas } = await contaMax(plano, ids);
       const novos = plano.linhas.map((x) => {
         const conta = ids.get(x.conta.id) || x.conta;
         const { l } = x;
@@ -564,7 +668,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
           recorrencia: parc ? 'parcelada' : null, parcela: parc?.parcela || null, parcelas: parc?.parcelas || null,
           portador: l.portador || null,
         };
-      });
+      }).concat(contaMaxNovos);
       const total = novos.length;
       const fmtN = (n) => n.toLocaleString('pt-BR');
       c.etapa(1, `0 de ${fmtN(total)}`);
@@ -600,14 +704,14 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       c.fim();
       await new Promise((r) => setTimeout(r, 400));
       travar(false);
-      telaPronto(gravados, total, grupos.filter((g) => g.criada).length);
+      telaPronto(gravados, total, grupos.filter((g) => g.criada).length + contaMaxCriadas, avisosContaMax);
     } catch (ex) {
       travar(false);
       telaErro(ex, plano);
     }
   }
 
-  function telaPronto(gravados, total, contasNovas) {
+  function telaPronto(gravados, total, contasNovas, avisos = []) {
     const fmtN = (n) => n.toLocaleString('pt-BR');
     const pend = [...ctx.semClasse(gravados), ...ctx.receitasSemClasse(gravados)].map((l) => l.data).sort();
     const auto = gravados.filter((l) => l.classe_id).length;
@@ -615,7 +719,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
     dlg.innerHTML = `
       <div class="carga pronto">
         <div class="carga-ok" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
-        <h2 class="carga-tit">Tudo certo!</h2>
+        <h2 class="carga-tit">${avisos.length ? 'Importado, com aviso' : 'Tudo certo!'}</h2>
         <p class="sub">${fmtN(gravados.length)} de ${fmtN(total)} movimentações gravadas e conferidas uma a uma no banco.</p>
         <div class="lote-numeros">
           <div><b>${fmtN(gravados.length)}</b><span>movimentações novas</span></div>
@@ -624,6 +728,7 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
           <div><b>${fmtN(transf)}</b><span>transferências e aplicações</span></div>
         </div>
         ${contasNovas ? `<p class="sub">${contasNovas} ${contasNovas === 1 ? 'conta nova criada' : 'contas novas criadas'}, com o saldo inicial e os dados do cartão.</p>` : ''}
+        ${avisos.map((a) => `<p class="sub aviso-txt">${mi('error')} ${esc(a)}</p>`).join('')}
         <div class="carga-acoes">
           <button type="button" class="btn" data-a="fechar">Fechar</button>
           ${pend.length ? `<button type="button" class="btn primario" data-a="classificar">${mi('sell')}<span>Classificar agora</span></button>` : ''}

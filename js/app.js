@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224155108';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224155108';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224155108';
-import { lerPlanilha } from './importer.js?v=20261224155108';
-import { normDesc } from './extrato.js?v=20261224155108';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224155108';
-import { ILUSTRA } from './ilustra.js?v=20261224155108';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224155108';
-import { CORES_CATEGORIA } from './icones.js?v=20261224155108';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224155108';
-import { abrirImportacaoLote } from './importar.js?v=20261224155108';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224171412';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224171412';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224171412';
+import { lerPlanilha } from './importer.js?v=20261224171412';
+import { normDesc } from './extrato.js?v=20261224171412';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224171412';
+import { ILUSTRA } from './ilustra.js?v=20261224171412';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224171412';
+import { CORES_CATEGORIA } from './icones.js?v=20261224171412';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224171412';
+import { abrirImportacaoLote } from './importar.js?v=20261224171412';
 
 const app = document.getElementById('app');
 const S = {
@@ -2203,7 +2203,7 @@ function saldoConta(cat, ate) {
   for (const l of S.data.lancamentos) {
     if (l.categoria_id === cat.id && l.data >= desde && l.data <= ate) s += comSinal(l);
   }
-  return Math.round(s * 100) / 100;
+  return Math.round(s * 100) / 100 || 0; // || 0: sem "-R$ 0,00" quando a conta zera
 }
 
 /** Movimento de uma conta no mês: receitas, despesas, transferências e saldos. */
