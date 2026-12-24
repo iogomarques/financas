@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224174110';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224174110';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224174110';
-import { lerPlanilha } from './importer.js?v=20261224174110';
-import { normDesc } from './extrato.js?v=20261224174110';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224174110';
-import { ILUSTRA } from './ilustra.js?v=20261224174110';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224174110';
-import { CORES_CATEGORIA } from './icones.js?v=20261224174110';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224174110';
-import { abrirImportacaoLote } from './importar.js?v=20261224174110';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224175146';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224175146';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224175146';
+import { lerPlanilha } from './importer.js?v=20261224175146';
+import { normDesc } from './extrato.js?v=20261224175146';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224175146';
+import { ILUSTRA } from './ilustra.js?v=20261224175146';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224175146';
+import { CORES_CATEGORIA } from './icones.js?v=20261224175146';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224175146';
+import { abrirImportacaoLote } from './importar.js?v=20261224175146';
 
 const app = document.getElementById('app');
 const S = {
@@ -5422,8 +5422,9 @@ function renderAnoResumo(main, ano) {
   const melhor = pega('saldoMes', true), pior = pega('saldoMes', false);
   const maisGasto = pega('totalDesp', true), maisReceita = pega('receita', true);
   const nomeMes = (l) => (l ? MESES[l.mes - 1] : '—');
-  // compara com o ano anterior só se ele tiver ao menos metade dos meses deste (1 mês contra 12 dava "↓ 9073%")
-  const temAnt = stAnt.mesesComDados > 0 && stAnt.mesesComDados * 2 >= st.mesesComDados;
+  // compara com o ano anterior só se os dois anos tiverem quantidade parecida de meses (um com ao menos metade
+  // do outro, nos dois sentidos): 1 mês contra 12 dava "↓ 9073%" (e daria "↓ 92%" em jan/2027 contra 2026)
+  const temAnt = stAnt.mesesComDados > 0 && Math.min(st.mesesComDados, stAnt.mesesComDados) * 2 >= Math.max(st.mesesComDados, stAnt.mesesComDados);
   const vsAnt = `vs ${ano - 1}`;
 
   // Para onde foi a receita do ano
@@ -6035,6 +6036,14 @@ function relDescricao(f) {
   return `${REL_TIPOS.find((t) => t[0] === f.tipo)[1]} · ${per}`;
 }
 
+/** Preenche a versão para imprimir do relatório (vazia na tela); afterprint esvazia de novo. */
+function montarImpressaoRel() {
+  const el = document.querySelector('.rel-res .rel-impressao');
+  if (el && S.relImpressao) el.innerHTML = S.relImpressao();
+}
+window.addEventListener('beforeprint', montarImpressaoRel);
+window.addEventListener('afterprint', () => { const el = document.querySelector('.rel-res .rel-impressao'); if (el) el.innerHTML = ''; });
+
 function renderRelatorios(main) {
   const f = relFiltro();
   if (!S.data.lancamentos.length) {
@@ -6143,7 +6152,7 @@ function renderRelatorios(main) {
   // fecha a lista aberta ao clicar fora
   main.addEventListener('click', (e) => { main.querySelectorAll('.rel-multi[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
   main.querySelector('[data-rel="limpar"]').addEventListener('click', () => { S.rel = { ...REL_PADRAO }; salvarRel(); render(); });
-  main.querySelector('[data-rel="imprimir"]').addEventListener('click', () => window.print());
+  main.querySelector('[data-rel="imprimir"]').addEventListener('click', () => { montarImpressaoRel(); window.print(); });
   main.querySelector('[data-rel="csv"]').addEventListener('click', () => exportarRelatorioCSV(f));
   atualizarMulti();
   desenharRelatorio(res, f);
@@ -6201,10 +6210,11 @@ function desenharRelatorio(res, f) {
     f.lado !== 'todos' ? ['Lado', LADO[f.lado] || f.lado] : null,
     f.min !== '' || f.max !== '' ? ['Valor', `${f.min !== '' ? `de ${fmtBRL(Number(f.min))}` : ''}${f.max !== '' ? ` até ${fmtBRL(Number(f.max))}` : ''}`.trim()] : null,
   ].filter(Boolean);
+  // montado só na hora de imprimir (botão ou Ctrl+P): com milhares de transações, não pesa a cada filtro
+  S.relImpressao = () => {
   const agora = new Date();
   const cronologica = [...lista].sort((a, b) => String(a.data).localeCompare(String(b.data)));
-  const impressao = `<section class="rel-impressao" aria-hidden="true">
-    <header class="ri-cab"><div><h1>Relatório de transações</h1><p>Finanças Marques · gerado em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p></div></header>
+  return `<header class="ri-cab"><div><h1>Relatório de transações</h1><p>Finanças Marques · gerado em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p></div></header>
     <dl class="ri-filtros">${filtrosTxt.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     <dl class="ri-resumo">
       <div><dt>Total</dt><dd>${fmtV(total)}</dd></div>
@@ -6220,8 +6230,9 @@ function desenharRelatorio(res, f) {
           <td>${c ? esc(nomeClasse(c)) : l.destino === 'transferencia' ? 'Transferência' : 'Sem categoria'}</td><td>${esc(LADO[l.escopo] || '')}</td><td class="num">${fmtV(relValor(f, l))}</td></tr>`;
       }).join('')}</tbody>
       <tfoot><tr><td colspan="5">Total (${lista.length.toLocaleString('pt-BR')} ${lista.length === 1 ? 'transação' : 'transações'})</td><td class="num">${fmtV(total)}</td></tr></tfoot>
-    </table>
-  </section>`;
+    </table>`;
+  };
+  const impressao = '<section class="rel-impressao" aria-hidden="true"></section>';
   res.innerHTML = `
     <p class="rel-desc">${esc(relDescricao(f))}${f.texto ? ` · busca: “${esc(f.texto)}”` : ''}</p>
     <div class="kpis-linha rel-kpis">
