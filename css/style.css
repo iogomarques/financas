@@ -2450,7 +2450,9 @@ dialog[open]::backdrop { animation: folha-fade .18s ease-out; }
 /* relatório para imprimir / PDF (Buscar e relatórios): só aparece no papel */
 .rel-impressao { display: none; }
 @media print {
-  @page { margin: 14mm 12mm; }
+  /* margem 0: o navegador não põe o endereço do site nem a data no papel; o respiro fica no próprio relatório */
+  @page { margin: 0; }
+  .rel-impressao { padding: 12mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   main:has(.rel-impressao) > :not(.rel-res), .rel-res > :not(.rel-impressao) { display: none !important; }
   .rel-impressao { display: block !important; color: #111 !important; font-size: 10pt; }
   .rel-impressao * { color: inherit !important; background: transparent !important; }
@@ -2698,3 +2700,35 @@ dialog.modelo-fam h3.sub-secao { margin: .2rem 0 -.4rem; }
 .conferencia summary.conf-cab h2 { margin: 0; }
 .conferencia summary.conf-cab .sub { color: var(--accent); font-weight: 600; }
 .conferencia details[open] summary .sub { display: none; }
+/* Buscar e relatórios: "Gasto de" explica que é pela categoria; atalho de contas pessoais/empresa */
+.rel-dica { font-weight: 400; color: var(--muted); font-size: .78em; }
+.rel-atalho-dono { padding-bottom: .45rem; margin-bottom: .2rem; border-bottom: 1px solid var(--border); }
+.rel-atalho-dono > span { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+/* Calendário: painel do dia ao lado (desktop) com cada gasto editável */
+.cal-layout { display: grid; gap: 1rem; align-items: start; }
+@media (min-width: 1100px) {
+  .cal-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); }
+  .cal-dia-painel { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
+  .cal-dia-lista { overflow-y: auto; min-height: 0; margin-inline: -.4rem; padding-inline: .4rem; }
+}
+.cal-dica { margin: .6rem .2rem 0; font-size: .8rem; }
+.cal-dia-lista { display: grid; gap: .1rem; }
+.cal-aviso-cat { margin: 0 0 .5rem; padding: .45rem .7rem; border-radius: 10px; font-size: .85rem; font-weight: 600;
+  background: color-mix(in srgb, var(--amarelo) 14%, transparent); color: color-mix(in srgb, var(--amarelo) 85%, var(--text)); }
+.cal-lanc { align-items: center; }
+.cal-lanc.sem-cat { background: color-mix(in srgb, var(--amarelo) 7%, transparent); }
+.cal-lanc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; margin-top: .2rem; }
+.cal-lanc-meta .chip-cat { font-size: .72rem; padding: .05rem .45rem; }
+.cal-lanc-meta .tag-forma.mini { margin: 0; }
+.cal-lanc-dir { display: grid; justify-items: end; gap: .2rem; flex: none; }
+.cal-lanc-acao { display: inline-flex; align-items: center; gap: .2rem; font-size: .74rem; font-weight: 600; color: var(--muted); }
+.cal-lanc-acao .mi { font-size: 15px; }
+.cal-lanc:hover .cal-lanc-acao, .cal-lanc:focus-visible .cal-lanc-acao { color: var(--accent); }
+.cal-lanc.sem-cat .cal-lanc-acao { color: color-mix(in srgb, var(--amarelo) 85%, var(--text)); }
+button.kpi-pill.kpi-link { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+button.kpi-pill.kpi-link:hover { border-color: var(--accent); }
+button.kpi-pill.kpi-link .kpi-sub { color: var(--accent); }
+.cal-lanc .lanc-txt b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+.cal-lanc-meta > span:last-child { color: var(--muted); }
+.kpis-linha .kpi-pill.kpi-link strong { white-space: normal; }
+.rel-mov-dica { margin: -.2rem 0 .6rem; font-size: .85rem; }

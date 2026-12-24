@@ -1,14 +1,15 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224184922';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224184922';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224184922';
-import { lerPlanilha } from './importer.js?v=20261224184922';
-import { normDesc } from './extrato.js?v=20261224184922';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224184922';
-import { ILUSTRA } from './ilustra.js?v=20261224184922';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224184922';
-import { CORES_CATEGORIA } from './icones.js?v=20261224184922';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224184922';
-import { abrirImportacaoLote } from './importar.js?v=20261224184922';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224193008';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224193008';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224193008';
+import { lerPlanilha } from './importer.js?v=20261224193008';
+import { normDesc } from './extrato.js?v=20261224193008';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224193008';
+import { ILUSTRA } from './ilustra.js?v=20261224193008';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224193008';
+import { CORES_CATEGORIA } from './icones.js?v=20261224193008';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224193008';
+import { baixarPdfRelatorio, imprimirPdfRelatorio } from './relatorio-pdf.js?v=20261224193008';
+import { abrirImportacaoLote } from './importar.js?v=20261224193008';
 
 const app = document.getElementById('app');
 const S = {
@@ -1928,8 +1929,10 @@ function renderCalendario(main, ano, mes) {
     </button>`;
   };
 
-  const lsSel = (porDia.get(sel) || []).sort((a, b) => a.descricao.localeCompare(b.descricao));
+  // do maior para o menor: o gasto alto do dia aparece primeiro
+  const lsSel = [...(porDia.get(sel) || [])].sort((a, b) => Math.abs(b.valor) - Math.abs(a.valor));
   const dSel = new Date(sel + 'T12:00:00');
+  const semCatSel = lsSel.filter((l) => l.destino === 'despesa' && !l.classe_id).length;
   const entSel = lsSel.filter((l) => tipoCal(l) === 'receita').reduce((s, l) => s + valorLiq(l), 0);
   const saiSel = lsSel.filter((l) => tipoCal(l) === 'conta' || tipoCal(l) === 'cartao').reduce((s, l) => s + valorLiq(l), 0);
 
@@ -1950,38 +1953,56 @@ function renderCalendario(main, ano, mes) {
     ${cabecalhoMes(ano, mes, '#/calendario', `
       <label class="check-linha alternar"><input type="checkbox" data-a="agrupar" ${agrupar ? 'checked' : ''}> Agrupar por dia</label>`)}
     <section class="kpis-linha">
-      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-vermelho)">${mi('trending_up')}</span><div><small>Dia que mais gastou</small><strong>${diaTop ? `${fmtDia(diaTop[0])} · ${fmtBRL(diaTop[1])}` : '—'}</strong></div></div>
+      <${diaTop ? `button type="button" data-ir-dia="${diaTop[0]}" title="Ver os gastos deste dia"` : 'div'} class="kpi-pill card ${diaTop ? 'kpi-link' : ''}"><span class="kpi-ic" style="--cor:var(--cor-vermelho)">${mi('trending_up')}</span><div><small>Dia que mais gastou</small><strong>${diaTop ? `${fmtDia(diaTop[0])} · ${fmtBRL(diaTop[1])}` : '—'}</strong>${diaTop ? '<small class="kpi-sub">ver os gastos ›</small>' : ''}</div></${diaTop ? 'button' : 'div'}>
       <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-verde)">${mi('check_circle')}</span><div><small>Dias sem gastos</small><strong>${diasSemGasto} de ${hojeOuFim}</strong></div></div>
       <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-amarelo)">${mi('calendar_month')}</span><div><small>Média por dia</small><strong>${fmtBRL(hojeOuFim ? totalGasto / hojeOuFim : 0)}</strong></div></div>
-      <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-roxo)">${mi('receipt_long')}</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)}</small>` : ''}</div></div>
+      <${maiorGasto ? `button type="button" data-ir-dia="${maiorGasto.data}" title="Ver o dia deste gasto"` : 'div'} class="kpi-pill card ${maiorGasto ? 'kpi-link' : ''}"><span class="kpi-ic" style="--cor:var(--cor-roxo)">${mi('receipt_long')}</span><div><small>Maior gasto</small><strong>${maiorGasto ? fmtBRL(maiorGasto.valor) : '—'}</strong>${maiorGasto ? `<small class="kpi-sub">${esc(maiorGasto.descricao)} · ${fmtDia(maiorGasto.data)}</small>` : ''}</div></${maiorGasto ? 'button' : 'div'}>
     </section>
     <div class="cal-legenda">${Object.values(TIPOS_CAL).map((t) => `<span><i style="background:${t.cor}"></i>${t.nome}</span>`).join('')}
       <span>${mi('schedule', 'mi-txt')} vencimento · ${mi('lock', 'mi-txt')} fechamento da fatura</span></div>
+    <div class="cal-layout">
     <section class="card cal-card">
       <div class="cal-semana">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => `<span>${d}</span>`).join('')}</div>
       <div class="cal-grade">${Array.from({ length: totalCelulas }, (_, i) => celula(i)).join('')}</div>
+      <p class="hint cal-dica">${mi('info', 'mi-txt')} Clique num dia para ver cada gasto e editar ou categorizar.</p>
     </section>
-    <section class="card">
+    <section class="card cal-dia-painel" id="cal-dia-painel">
       ${tituloCard(`${['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][dSel.getDay()]}, ${dSel.getDate()} de ${MESES[dSel.getMonth()].toLowerCase()}`,
         lsSel.length ? `${lsSel.length} ${lsSel.length === 1 ? 'movimentação' : 'movimentações'} · entrou ${fmtBRL(entSel)} · saiu ${fmtBRL(saiSel)}` : 'Nada neste dia.', 'calendario')}
       ${(marcas.get(sel) || []).map((t) => `<p class="hint">${mi(t.startsWith('Vence') ? 'schedule' : 'lock', 'mi-txt')} ${esc(t)}</p>`).join('')}
+      ${semCatSel ? `<p class="cal-aviso-cat">${mi('sell', 'mi-txt')} ${semCatSel} ${semCatSel === 1 ? 'gasto sem categoria' : 'gastos sem categoria'} neste dia — clique para categorizar.</p>` : ''}
+      <div class="cal-dia-lista">
       ${lsSel.map((l) => {
         const entrada = sentidoDe(l) === 'entrada';
         const c = contaPorId(l.categoria_id);
-        return `<button class="lanc" data-id="${l.id}">
+        const cl = classePorId(l.classe_id);
+        const semCat = !cl && l.destino === 'despesa';
+        const cat = cl ? `<span class="chip-cat" style="--cor:${(raizClasse(cl) || cl).cor || '#94a3b8'}" title="${esc(nomeClasse(cl))}">${esc(cl.nome)}</span>`
+          : semCat ? '<span class="chip-cat sem">sem categoria</span>' : `<span class="chip-cat" style="--cor:#64748b">${esc(DESTINOS[l.destino] || '')}</span>`;
+        return `<button class="lanc cal-lanc ${semCat ? 'sem-cat' : ''}" data-id="${l.id}" title="Editar este lançamento">
           <span class="lanc-icone" style="--cor:${TIPOS_CAL[tipoCal(l)].cor}">${tipoCal(l) === 'transf' ? '⇄' : entrada ? '↓' : '↑'}</span>
-          <span class="lanc-txt"><b>${esc(l.descricao)}</b><small>${esc(rotuloLanc(l))} · ${esc(c?.banco || c?.nome || l.conta || '')}</small></span>
-          <span class="lanc-valor ${entrada ? 'pos' : ''}">${entrada ? '+' : '−'} ${fmtBRL(l.valor)}</span></button>`;
-      }).join('')}
-    </section>`;
+          <span class="lanc-txt"><b>${esc(l.descricao)}</b>
+            <small class="cal-lanc-meta">${cat}${l.destino === 'despesa' ? `<span class="tag-forma mini ${formaDe(l)}">${FORMAS[formaDe(l)]}</span>` : ''}<span>${esc(c?.nome || c?.banco || l.conta || '')}</span></small></span>
+          <span class="cal-lanc-dir"><span class="lanc-valor ${entrada ? 'pos' : ''}">${entrada ? '+' : '−'} ${fmtBRL(l.valor)}</span>
+            <span class="cal-lanc-acao">${mi(semCat ? 'sell' : 'edit')}${semCat ? 'Categorizar' : 'Editar'}</span></span></button>`;      }).join('')}
+      </div>
+    </section>
+    </div>`;
 
   main.querySelector('[data-a="agrupar"]').addEventListener('change', (e) => { S.calAgrupar = e.target.checked; render(); });
-  main.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => {
-    const iso = b.dataset.dia;
-    S.calDia = iso;
+  const irDia = (iso) => {
+    S.calDia = iso; S.calRolar = true;
     const [a, m] = iso.split('-').map(Number);
     if (a !== ano || m !== mes) location.hash = `#/calendario/${a}/${m}`; else render();
-  }));
+  };
+  main.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => irDia(b.dataset.dia)));
+  main.querySelectorAll('[data-ir-dia]').forEach((b) => b.addEventListener('click', () => irDia(b.dataset.irDia)));
+  // depois de escolher um dia, leva até a lista quando ela está fora da tela (celular, ou painel abaixo do calendário)
+  if (S.calRolar) {
+    S.calRolar = false;
+    const p = main.querySelector('#cal-dia-painel'), r = p?.getBoundingClientRect();
+    if (r && (r.top > innerHeight - 120 || r.bottom < 0)) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   main.querySelectorAll('.lanc[data-id]').forEach((b) => b.addEventListener('click', () => {
     abrirLancamento(S.data.lancamentos.find((l) => l.id === b.dataset.id), { ano, mes });
   }));
@@ -5974,8 +5995,11 @@ const formaDe = (l) => (contaPorId(l.categoria_id)?.tipo === 'credito' ? 'credit
 const FORMAS = { credito: 'Crédito', debito: 'Débito' };
 const REL_PERIODOS = [['mes', 'Este mês'], ['mes-passado', 'Mês passado'], ['3m', 'Últimos 3 meses'], ['6m', 'Últimos 6 meses'], ['12m', 'Últimos 12 meses'],
   ['ano', 'Este ano'], ['ano-passado', 'Ano passado'], ['tudo', 'Todo o período'], ['um-mes', 'Um mês específico'], ['personalizado', 'Escolher datas']];
-const REL_TIPOS = [['despesas', 'Despesas'], ['receitas', 'Receitas'], ['transferencias', 'Transferências'], ['todas', 'Todas']];
-const REL_GRUPOS = [['categoria', 'Categoria'], ['forma', 'Débito × crédito'], ['conta', 'Conta / cartão'], ['mes', 'Mês'], ['dia', 'Dia'], ['descricao', 'Descrição'], ['lado', 'Pessoal × empresa']];
+const REL_TIPOS = [['despesas', 'Despesas'], ['receitas', 'Receitas'], ['entradas', 'Entradas'], ['saidas', 'Saídas'], ['transferencias', 'Transferências'], ['todas', 'Todas']];
+// Entradas / Saídas: tudo o que entrou ou saiu da conta, como no extrato do banco (receitas, estornos e transferências recebidas;
+// despesas, transferências enviadas e aplicações). Despesas / Receitas continuam sendo só o que foi gasto e ganho de verdade.
+const REL_MOVIMENTO = { entradas: 'entrada', saidas: 'saida' };
+const REL_GRUPOS = [['categoria', 'Categoria'], ['tipo', 'Tipo (receita, transferência…)'], ['forma', 'Débito × crédito'], ['conta', 'Conta / cartão'], ['mes', 'Mês'], ['dia', 'Dia'], ['descricao', 'Descrição'], ['lado', 'Pessoal × empresa']];
 const REL_LIMITE_LISTA = 200;
 
 function relFiltro() {
@@ -6005,9 +6029,9 @@ function relIntervalo(f) {
   }
 }
 const relNum = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
-const relTipoDe = (l) => (l.destino === 'despesa' ? 'Despesa' : l.destino === 'transferencia' ? 'Transferência' : l.destino === 'investimento' ? 'Investimento' : l.destino === 'rendimento' ? 'Rendimento' : 'Receita');
+const relTipoDe = (l) => (l.destino === 'despesa' ? (sentidoDe(l) === 'entrada' ? 'Estorno' : 'Despesa') : l.destino === 'transferencia' ? 'Transferência' : l.destino === 'investimento' ? 'Investimento' : l.destino === 'rendimento' ? 'Rendimento' : 'Receita');
 /** Em "Todas" e "Transferências" o valor leva sinal (entrada +, saída −); nas outras, o total é positivo. */
-const relValor = (f, l) => (f.tipo === 'todas' || f.tipo === 'transferencias' ? (sentidoDe(l) === 'entrada' ? l.valor : -l.valor) : valorLiq(l)); // estorno abate em "Despesas"
+const relValor = (f, l) => (REL_MOVIMENTO[f.tipo] ? l.valor : f.tipo === 'todas' || f.tipo === 'transferencias' ? (sentidoDe(l) === 'entrada' ? l.valor : -l.valor) : valorLiq(l)); // estorno abate em "Despesas"
 const relChaveClasse = (l) => (l.classe_id ? (raizClasse(classePorId(l.classe_id))?.id || l.classe_id) : 'sem');
 
 function relLancamentos(f) {
@@ -6021,6 +6045,7 @@ function relLancamentos(f) {
     if (f.tipo === 'despesas' && l.destino !== 'despesa') return false;
     if (f.tipo === 'receitas' && l.destino !== 'receita' && l.destino !== 'rendimento') return false;
     if (f.tipo === 'transferencias' && l.destino !== 'transferencia') return false;
+    if (REL_MOVIMENTO[f.tipo] && sentidoDe(l) !== REL_MOVIMENTO[f.tipo]) return false;
     if (contas.size && !contas.has(l.categoria_id)) return false;
     if (cls.size && !cls.has(relChaveClasse(l)) && !cls.has(l.classe_id)) return false;
     if (f.lado !== 'todos' && (l.escopo || 'pessoal') !== f.lado) return false;
@@ -6049,6 +6074,7 @@ function relGrupoDe(f, l) {
       const base = (l.descricao || '').replace(/\s*(parc(ela)?\.?\s*)?\d{1,2}\s*\/\s*\d{1,2}\s*$/i, '').trim() || '(sem descrição)';
       return { k: normDesc(base), nome: base, cor: '#6366f1' };
     }
+    case 'tipo': { const t = relTipoDe(l); return { k: t, nome: t, cor: { Despesa: '#dc2626', Estorno: '#16a34a', Receita: '#16a34a', Rendimento: '#0ea5e9', Transferência: '#64748b', Investimento: '#7c3aed' }[t] || '#94a3b8' }; }
     case 'lado': { const e = l.escopo || 'pessoal'; return { k: e, nome: LADO[e] || e, cor: e === 'empresa' ? '#6366f1' : '#14b8a6' }; }
     case 'forma': { const fm = formaDe(l); return { k: fm, nome: fm === 'credito' ? 'Crédito (cartões)' : 'Débito (contas)', ic: `<span class="ic-forma ${fm}">${mi(fm === 'credito' ? 'credit_card' : 'account_balance')}</span>`, cor: fm === 'credito' ? cssVar('--cor-roxo') : cssVar('--cor-azul') }; }
     default: {
@@ -6205,10 +6231,14 @@ function renderRelatorios(main) {
   ].map(([k, t, ic, ok]) => ({ k, t, ic, l: cats().filter(ok) })).filter((g) => g.l.length);
   const totalContas = cats().length;
   const descConta = (c) => [c.banco, c.tipo === 'credito' ? (c.subtipo === 'empresa' ? 'Cartão empresa' : 'Cartão pessoal') : (SUBTIPOS[c.subtipo] || 'conta')].filter(Boolean).join(' · ');
-  const contasOpc = gruposConta.map((g) => `<div class="rel-grupo-conta">
+  const contaEmpresa = (c) => c.subtipo === 'empresa' || /empresa|\bPJ\b/i.test(c.nome || '');
+  const temAmbas = cats().some(contaEmpresa) && cats().some((c) => !contaEmpresa(c));
+  const contasOpc = (temAmbas ? `<div class="rel-sub-linha rel-atalho-dono"><p class="rel-sub">${mi('badge')}Pela conta de onde saiu</p>
+      <span><button type="button" class="rel-link" data-rel-marcar-dono="pessoal">Só pessoais</button> · <button type="button" class="rel-link" data-rel-marcar-dono="empresa">Só empresa</button></span></div>` : '')
+    + gruposConta.map((g) => `<div class="rel-grupo-conta">
       <div class="rel-sub-linha"><p class="rel-sub">${mi(g.ic)}${g.t} <span class="rel-n">${g.l.length}</span></p>
         <button type="button" class="rel-link" data-rel-marcar-grupo="${g.k}">Só ${g.k === 'credito' ? 'os cartões' : g.k === 'invest' ? 'investimentos' : 'as contas'}</button></div>
-      ${g.l.map((c) => `<label><input type="checkbox" data-rel-conta data-grupo="${g.k}" value="${c.id}" ${f.contas.includes(c.id) ? 'checked' : ''}>${avatarConta(c)}<span>${esc(c.nome)}<small>${esc(descConta(c))}</small></span></label>`).join('')}
+      ${g.l.map((c) => `<label><input type="checkbox" data-rel-conta data-grupo="${g.k}" data-dono="${contaEmpresa(c) ? 'empresa' : 'pessoal'}" value="${c.id}" ${f.contas.includes(c.id) ? 'checked' : ''}>${avatarConta(c)}<span>${esc(c.nome)}<small>${esc(descConta(c))}</small></span></label>`).join('')}
     </div>`).join('');
   const raizes = classes().filter((c) => !c.pai_id && c.ativo !== false);
   // Categorias em sanfona: só as principais aparecem; a seta abre as subcategorias daquela
@@ -6232,7 +6262,8 @@ function renderRelatorios(main) {
     <div class="barra-pagina">
       <div class="barra-esq"><h1>Buscar e relatórios</h1></div>
       <div class="barra-dir">
-        <button type="button" class="btn" data-rel="imprimir">${mi('print')}<span>Imprimir<span class="so-desktop-txt"> / PDF</span></span></button>
+        <button type="button" class="btn" data-rel="pdf">${mi('picture_as_pdf')}<span>Baixar PDF</span></button>
+        <button type="button" class="btn" data-rel="imprimir">${mi('print')}<span class="so-desktop-txt">Imprimir</span></button>
         <button type="button" class="btn primario" data-rel="csv">${mi('download')}<span><span class="so-desktop-txt">Exportar para </span>Excel</span></button>
       </div>
     </div>
@@ -6272,7 +6303,7 @@ function renderRelatorios(main) {
             <button type="button" class="btn" data-rel-limpar="classes">Todas as categorias</button></div></details></div>
       </div>
       <div class="rel-linha rel-rodape">
-        <div class="campo"><span>Lado</span><div class="seg" role="group" aria-label="Pessoal ou empresa">${[['todos', 'Todos'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) => `<button type="button" data-rel-lado="${v}" class="${f.lado === v ? 'ativo' : ''}" aria-pressed="${f.lado === v}">${t}</button>`).join('')}</div></div>
+        <div class="campo"><span title="Pela categoria do gasto, não pela conta de onde saiu. Para filtrar pela conta use “Contas e cartões”.">Gasto de <small class="rel-dica">(pela categoria, não pela conta)</small></span><div class="seg" role="group" aria-label="Gasto pessoal ou da empresa (pela categoria)">${[['todos', 'Todos'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) => `<button type="button" data-rel-lado="${v}" class="${f.lado === v ? 'ativo' : ''}" aria-pressed="${f.lado === v}">${t}</button>`).join('')}</div></div>
         <div class="campo"><span>Valor da transação</span><div class="rel-valor-par">
           <input type="number" inputmode="decimal" min="0" step="0.01" data-rel-campo="min" value="${esc(f.min)}" placeholder="de 0,00" aria-label="Valor mínimo">
           <span aria-hidden="true">–</span>
@@ -6325,6 +6356,12 @@ function renderRelatorios(main) {
     f.contas = [...main.querySelectorAll('[data-rel-conta]:checked')].map((x) => x.value);
     mudou();
   }));
+  main.querySelectorAll('[data-rel-marcar-dono]').forEach((b) => b.addEventListener('click', () => {
+    const d = b.dataset.relMarcarDono;
+    main.querySelectorAll('[data-rel-conta]').forEach((x) => { x.checked = x.dataset.dono === d; });
+    f.contas = [...main.querySelectorAll('[data-rel-conta]:checked')].map((x) => x.value);
+    mudou();
+  }));
   main.querySelectorAll('.rel-cat-abrir').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
     const c = b.closest('.rel-cat'), on = !c.classList.contains('aberta');
@@ -6367,7 +6404,18 @@ function renderRelatorios(main) {
   main.querySelectorAll('.rel-multi').forEach((d) => d.addEventListener('toggle', () => { if (d.open) main.querySelectorAll('.rel-multi[open]').forEach((o) => { if (o !== d) o.open = false; }); }));
   main.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const d = main.querySelector('.rel-multi[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } } });
   main.querySelector('[data-rel="limpar"]').addEventListener('click', () => { S.rel = { ...REL_PADRAO }; salvarRel(); render(); });
-  main.querySelector('[data-rel="imprimir"]').addEventListener('click', () => { montarImpressaoRel(); window.print(); });
+  // PDF de verdade (jsPDF): baixar ou imprimir o mesmo arquivo, sem o endereço do site no rodapé
+  const comPdf = async (b, acao) => {
+    if (!S.relPdf) { toast('Nada para gerar com esses filtros.', 'erro'); return; }
+    b.disabled = true; b.classList.add('ocupado');
+    try { const d = S.relPdf(); if (acao === 'baixar') await baixarPdfRelatorio(d, d.arquivo); else await imprimirPdfRelatorio(d); }
+    catch (ex) {
+      if (acao === 'imprimir') { montarImpressaoRel(); window.print(); } // sem o gerador (sem internet): impressão do navegador
+      else toast(ex.message || 'Não deu para gerar o PDF.', 'erro');
+    } finally { b.disabled = false; b.classList.remove('ocupado'); }
+  };
+  main.querySelector('[data-rel="pdf"]').addEventListener('click', (e) => comPdf(e.currentTarget, 'baixar'));
+  main.querySelector('[data-rel="imprimir"]').addEventListener('click', (e) => comPdf(e.currentTarget, 'imprimir'));
   main.querySelector('[data-rel="csv"]').addEventListener('click', () => exportarRelatorioCSV(f));
   atualizarMulti();
   desenharRelatorio(res, f);
@@ -6377,6 +6425,7 @@ function desenharRelatorio(res, f) {
   destroyCharts();
   const lista = relLancamentos(f);
   if (!lista.length) {
+    S.relPdf = null; S.relImpressao = null; // nada para gerar: não reaproveita o relatório anterior
     res.innerHTML = `<section class="card"><p class="rel-desc">${esc(relDescricao(f))}</p><div class="mf-vazio">${ICON.nuvem}<b>Nenhuma transação encontrada</b>
       <span>Tente outro período, tire algum filtro ou busque por outra palavra.</span></div></section>`;
     // seleção feita em outra busca continua valendo: deixa mudar ou limpar daqui
@@ -6394,10 +6443,10 @@ function desenharRelatorio(res, f) {
   const grupos = relAgrupar(f, lista);
   const total = grupos.reduce((s, g) => s + g.total, 0);
   const comSinal = f.tipo === 'todas' || f.tipo === 'transferencias';
-  const semEstorno = lista.filter((l) => valorLiq(l) > 0); // estorno não é a "maior transação"
+  const semEstorno = f.tipo === 'despesas' ? lista.filter((l) => valorLiq(l) > 0) : lista; // em Despesas o estorno não é a "maior transação"
   const maior = (semEstorno.length ? semEstorno : lista).reduce((a, l) => (l.valor > a.valor ? l : a), (semEstorno.length ? semEstorno : lista)[0]);
   const meses = new Set(lista.map((l) => String(l.data).slice(0, 7))).size;
-  const clsValor = (v) => (comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : '');
+  const clsValor = (v) => (comSinal ? cls(v) : f.tipo === 'receitas' || f.tipo === 'entradas' ? 'pos' : '');
   const fmtV = (v) => fmtBRL(v);
   const totalAbs = grupos.reduce((s, g) => s + Math.abs(g.total), 0) || 1;
   const ordenada = [...lista].sort(f.ordem === 'valor' ? (a, b) => relValor(f, b) - relValor(f, a) : (a, b) => String(b.data).localeCompare(String(a.data)));
@@ -6410,8 +6459,8 @@ function desenharRelatorio(res, f) {
       ${lote.ligado ? `<input type="checkbox" data-sel-id="${l.id}" ${lote.ids.has(l.id) ? 'checked' : ''} aria-label="Selecionar ${esc(l.descricao || '')}">` : ''}
       ${l.destino === 'transferencia' ? `<span class="ic-cat transf mini">${mi('swap_horiz')}</span>` : iconeCat(c ? raizClasse(c) : null, 'mini')}
       <span class="rel-item-txt"><b title="${esc(l.descricao)}">${esc(l.descricao || '(sem descrição)')}</b>
-        <small>${l.destino === 'despesa' ? `<span class="tag-forma mini ${formaDe(l)}">${FORMAS[formaDe(l)]}</span>` : ''}${fmtDia(l.data)}/${String(l.data).slice(2, 4)} · ${esc(conta?.nome || conta?.banco || '')}${c ? ` · ${esc(nomeClasse(c))}` : l.destino === 'despesa' || l.destino === 'receita' ? ' · sem categoria' : ''}${f.tipo === 'todas' ? ` · ${relTipoDe(l)}` : ''}${lote.ligado && l.escopo ? ` · ${LADO[l.escopo] || ''}` : ''}</small></span>
-      <span class="rel-item-v ${comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : ''}">${fmtV(v)}</span>
+        <small>${l.destino === 'despesa' ? `<span class="tag-forma mini ${formaDe(l)}">${FORMAS[formaDe(l)]}</span>` : ''}${fmtDia(l.data)}/${String(l.data).slice(2, 4)} · ${esc(conta?.nome || conta?.banco || '')}${c ? ` · ${esc(nomeClasse(c))}` : l.destino === 'despesa' || l.destino === 'receita' ? ' · sem categoria' : ''}${f.tipo === 'todas' || REL_MOVIMENTO[f.tipo] ? ` · ${relTipoDe(l)}` : ''}${lote.ligado && l.escopo ? ` · ${LADO[l.escopo] || ''}` : ''}</small></span>
+      <span class="rel-item-v ${clsValor(v)}">${fmtV(v)}</span>
     </${lote.ligado ? 'label' : 'button'}>`;
   };
   const tempo = f.grupo === 'mes' || f.grupo === 'dia';
@@ -6424,7 +6473,7 @@ function desenharRelatorio(res, f) {
     f.texto ? ['Busca', `“${f.texto}”`] : null,
     ['Contas', f.contas.length ? f.contas.map((id) => contaPorId(id)?.nome).filter(Boolean).join(', ') : 'Todas'],
     f.classes.length ? ['Categorias', f.classes.map((id) => (id === 'sem' ? 'Sem categoria' : nomeClasse(classePorId(id)))).filter(Boolean).join(', ')] : null,
-    f.lado !== 'todos' ? ['Lado', LADO[f.lado] || f.lado] : null,
+    f.lado !== 'todos' ? ['Gasto de', LADO[f.lado] || f.lado] : null,
     f.forma && f.forma !== 'todas' ? ['Forma de pagamento', FORMAS[f.forma]] : null,
     f.min !== '' || f.max !== '' ? ['Valor', `${f.min !== '' ? `de ${fmtBRL(Number(f.min))}` : ''}${f.max !== '' ? ` até ${fmtBRL(Number(f.max))}` : ''}`.trim()] : null,
   ].filter(Boolean);
@@ -6432,7 +6481,7 @@ function desenharRelatorio(res, f) {
   S.relImpressao = () => {
   const agora = new Date();
   const cronologica = [...lista].sort((a, b) => String(a.data).localeCompare(String(b.data)));
-  return `<header class="ri-cab"><div><h1>Relatório de transações</h1><p>Finanças Marques · gerado em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p></div></header>
+  return `<header class="ri-cab"><div><h1>Relatório de transações</h1><p>Gerado em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p></div></header>
     <dl class="ri-filtros">${filtrosTxt.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     <dl class="ri-resumo">
       <div><dt>Total</dt><dd>${fmtV(total)}</dd></div>
@@ -6443,7 +6492,7 @@ function desenharRelatorio(res, f) {
       <div><dt>No crédito</dt><dd>${fmtV(porForma.credito)}</dd></div>` : ''}
     </dl>
     <table class="ri-tabela">
-      <thead><tr><th>Data</th><th>Descrição</th><th>Forma</th><th>Conta</th><th>Categoria</th><th>Lado</th><th class="num">Valor</th></tr></thead>
+      <thead><tr><th>Data</th><th>Descrição</th><th>Forma</th><th>Conta</th><th>Categoria</th><th>Gasto de</th><th class="num">Valor</th></tr></thead>
       <tbody>${cronologica.map((l) => {
         const c = classePorId(l.classe_id);
         return `<tr><td>${String(l.data).split('-').reverse().join('/')}</td><td>${esc(l.descricao || '(sem descrição)')}</td><td>${l.destino === 'despesa' ? FORMAS[formaDe(l)] : '—'}</td><td>${esc(contaPorId(l.categoria_id)?.nome || l.conta || '')}</td>
@@ -6452,9 +6501,58 @@ function desenharRelatorio(res, f) {
       <tfoot><tr><td colspan="6">Total (${lista.length.toLocaleString('pt-BR')} ${lista.length === 1 ? 'transação' : 'transações'})</td><td class="num">${fmtV(total)}</td></tr></tfoot>
     </table>`;
   };
+  // dados do PDF (relatorio-pdf.js só desenha): montados na hora do clique
+  S.relPdf = () => {
+    const agora = new Date();
+    const br = (iso) => { const [a, m, d] = String(iso).split('-'); return `${d}/${m}/${a.slice(2)}`; };
+    const cronologica = [...lista].sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.descricao).localeCompare(String(b.descricao)));
+    const totAbs = grupos.reduce((s2, g) => s2 + Math.abs(g.total), 0) || 1;
+    const topo = grupos.slice(0, 14), resto = grupos.slice(14);
+    const corPapel = (c) => ({ [cssVar('--cor-azul')]: '#2563eb', [cssVar('--cor-roxo')]: '#7c3aed' }[c] || c); // tema escuro: azul/roxo claros demais no papel
+    const gl = topo.map((g) => ({ nome: g.nome, qtd: g.qtd, total: g.total, valor: fmtBRL(g.total), pct: `${(Math.abs(g.total) / totAbs * 100).toFixed(1).replace('.', ',')}%`, cor: /^#/.test(g.cor || '') ? corPapel(g.cor) : '#94a3b8' }));
+    if (resto.length) {
+      const t = resto.reduce((s2, g) => s2 + g.total, 0);
+      gl.push({ nome: `Outros (${resto.length})`, qtd: resto.reduce((s2, g) => s2 + g.qtd, 0), total: t, valor: fmtBRL(t), pct: `${(Math.abs(t) / totAbs * 100).toFixed(1).replace('.', ',')}%`, cor: '#94a3b8' });
+    }
+    const despesas = f.tipo === 'despesas';
+    const cards = [
+      { rot: 'Total', valor: fmtBRL(total), cor: '#b8862b' },
+      { rot: 'Transações', valor: lista.length.toLocaleString('pt-BR'), cor: '#475569' },
+      { rot: 'Média por mês', valor: fmtBRL(total / Math.max(1, meses)), cor: '#0f766e', sub: `${meses} ${meses === 1 ? 'mês' : 'meses'}` },
+      { rot: 'Maior', valor: fmtBRL(maior.valor), cor: '#c2410c', sub: `${maior.descricao || ''} · ${br(maior.data)}` },
+      ...(despesas ? [{ rot: 'No débito', valor: fmtBRL(porForma.debito), cor: '#2563eb' }, { rot: 'No crédito', valor: fmtBRL(porForma.credito), cor: '#7c3aed' }] : []),
+    ];
+    const datas = cronologica.map((l) => String(l.data));
+    return {
+      titulo: 'Relatório de transações',
+      subtitulo: `${relDescricao(f)}${f.texto ? ` · busca: “${f.texto}”` : ''}`,
+      geradoEm: `${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+      filtros: [...filtrosTxt.filter(([k]) => k !== 'Período e tipo' && !(k === 'Contas' && !f.contas.length)),
+        ...(REL_MOVIMENTO[f.tipo] ? [['Inclui', f.tipo === 'entradas' ? 'receitas, rendimentos, estornos e transferências recebidas' : 'despesas, transferências enviadas e aplicações']] : [])],
+      cards,
+      formas: despesas ? porForma : null,
+      formasTxt: { debito: fmtBRL(porForma.debito), credito: fmtBRL(porForma.credito) },
+      grupoTitulo: `Por ${(REL_GRUPOS.find((g) => g[0] === f.grupo)?.[1] || 'categoria').toLowerCase()}`,
+      grupos: gl,
+      totalTxt: fmtBRL(total),
+      arquivo: (() => { let [de, ate] = f.periodo === 'tudo' ? [datas[0], datas[datas.length - 1]] : relIntervalo(f); if (de === '0000-01-01') de = datas[0]; if (ate === '9999-12-31') ate = datas[datas.length - 1]; return `relatorio-${f.tipo}-${de || ''}-a-${ate || ''}.pdf`; })(),
+      linhas: cronologica.map((l) => {
+        const c = classePorId(l.classe_id), conta = contaPorId(l.categoria_id), v = relValor(f, l), raiz = c ? raizClasse(c) : null;
+        const fm = l.destino === 'despesa' ? formaDe(l) : '';
+        return {
+          data: br(l.data), desc: l.descricao || '(sem descrição)',
+          meta: [REL_MOVIMENTO[f.tipo] && l.destino !== 'transferencia' ? relTipoDe(l) : '', c ? nomeClasse(c) : l.destino === 'transferencia' ? 'Transferência' : l.destino === 'investimento' ? '' : 'Sem categoria', conta?.nome || l.conta || ''].filter(Boolean).join(' · '),
+          forma: fm ? FORMAS[fm] : '', corForma: fm === 'credito' ? '#7c3aed' : '#2563eb',
+          corCat: l.destino === 'transferencia' ? '#64748b' : /^#/.test(raiz?.cor || c?.cor || '') ? (raiz?.cor || c.cor) : '#cbd5e1',
+          valor: fmtBRL(v), corValor: f.tipo === 'entradas' ? '#15803d' : l.destino === 'transferencia' ? '#64748b' : v < 0 || l.destino === 'receita' || l.destino === 'rendimento' ? '#15803d' : '#1f2328',
+        };
+      }),
+    };
+  };
   const impressao = '<section class="rel-impressao" aria-hidden="true"></section>';
   res.innerHTML = `
     <p class="rel-desc">${esc(relDescricao(f))}${f.texto ? ` · busca: “${esc(f.texto)}”` : ''}</p>
+    ${REL_MOVIMENTO[f.tipo] ? `<p class="hint rel-mov-dica">${mi('info', 'mi-txt')} ${f.tipo === 'entradas' ? 'Tudo o que entrou, como no extrato do banco: receitas, rendimentos, estornos e transferências recebidas (de outra conta sua ou resgate).' : 'Tudo o que saiu, como no extrato do banco: despesas, transferências enviadas (para outra conta sua) e aplicações.'} Para ver só o que foi ${f.tipo === 'entradas' ? 'ganho de verdade, use Receitas' : 'gasto de verdade, use Despesas'}. Agrupe por <b>Tipo</b> para ver cada parte.</p>` : ''}
     <div class="kpis-linha rel-kpis">
       <div class="kpi-pill card"><span class="kpi-ic" style="--cor:var(--cor-azul)">${mi('payments')}</span><div><small>Total</small><strong class="${clsValor(total)}">${fmtV(total)}</strong>
         ${f.tipo !== 'despesas' ? '' : `<small class="kpi-sub rel-formas"><span class="tag-forma debito">${mi('account_balance')}Débito ${fmtV(porForma.debito)}</span><span class="tag-forma credito">${mi('credit_card')}Crédito ${fmtV(porForma.credito)}</span></small>`}</div></div>
@@ -6513,7 +6611,7 @@ function desenharRelatorio(res, f) {
     S.charts.push(new Chart(canvas, {
       type: 'bar',
       data: { labels: g.map((x) => x.rot || x.nome),
-        datasets: [{ data: g.map((x) => x.total), backgroundColor: tempo ? g.map((x) => (x.total < 0 ? cssVar('--c-despesa') : f.tipo === 'despesas' ? cssVar('--c-despesa') : cssVar('--c-receita'))) : g.map((x) => x.cor),
+        datasets: [{ data: g.map((x) => x.total), backgroundColor: tempo ? g.map((x) => (x.total < 0 ? cssVar('--c-despesa') : f.tipo === 'despesas' || f.tipo === 'saidas' ? cssVar('--c-despesa') : cssVar('--c-receita'))) : g.map((x) => x.cor),
           borderRadius: 6, borderSkipped: false, maxBarThickness: tempo ? 36 : 22, mesmaCor: tempo }] },
       options: {
         indexAxis: tempo ? 'x' : 'y', responsive: true, maintainAspectRatio: false,
