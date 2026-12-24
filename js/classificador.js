@@ -11,8 +11,8 @@
 //
 // "Certeza" é aplicada sozinha na importação; "sugestão" aparece na tela Classificar para
 // confirmar com um clique. Cada confirmação vira histórico e passa a valer como certeza.
-import { normDesc } from './extrato.js?v=20261224175146';
-import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261224175146';
+import { normDesc } from './extrato.js?v=20261224184922';
+import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261224184922';
 
 /* ------------------------------------------------------------ modelo de categorias
    Conjunto inicial (o mesmo que a família já usa): [nome, cor, lado padrão, subcategorias, ícone].
