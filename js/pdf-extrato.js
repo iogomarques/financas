@@ -319,6 +319,12 @@ function lerFatura(linhas) {
       }
       const md = /^(\d{2})\/(\d{2})\s+(.+)$/.exec(l.blocos[iDesc].s);
       const resto = l.blocos.slice(iDesc + 1);
+      // O PDF às vezes parte a descrição em dois blocos ("DL" + "*UBERRIDES"): junta os pedaços de texto
+      // que vêm antes da parcela/valor. A chave continua com o 1º pedaço, como antes, para quem já
+      // importou estas faturas não ganhar cópias ao importar de novo.
+      const iFimDesc = resto.findIndex((b) => /^\d{2}\/\d{2}$/.test(b.s) || Number.isFinite(valorBR(b.s)) || /^[\d\s.,-]+$/.test(b.s));
+      const pedacos = (iFimDesc < 0 ? [] : resto.slice(0, iFimDesc)).map((b) => b.s);
+      const descricaoCheia = [md[3], ...pedacos].join(' ').replace(/\s+/g, ' ').trim();
       let parcela = null; let parcelas = null;
       const iParc = resto.findIndex((b) => /^\d{2}\/\d{2}$/.test(b.s));
       if (iParc >= 0) { parcela = Number(resto[iParc].s.slice(0, 2)); parcelas = Number(resto[iParc].s.slice(3)); }
@@ -340,7 +346,8 @@ function lerFatura(linhas) {
       out.push({
         data: iso(d),
         valor: -valorPdf, // compra = saída do cartão; pagamento (valor negativo na fatura) = entrada
-        descricao: md[3].replace(/\s+/g, ' ').trim(),
+        descricao: descricaoCheia,
+        ...(pedacos.length ? { descChave: md[3].replace(/\s+/g, ' ').trim() } : {}),
         parcela: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcela : null,
         parcelas: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcelas : null,
         portador: `${cartao.curto} ${cartao.final}`,

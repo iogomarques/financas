@@ -56,8 +56,10 @@ function dataISO(s) {
 function chavesPorOcorrencia(linhas, conta) {
   const cont = new Map();
   for (const l of linhas) {
-    if (l.chave) continue;
-    const base = `${l.data}|${l.valor.toFixed(2)}|${normDesc(l.descricao).slice(0, 80)}|${conta}`;
+    if (l.chave) { delete l.descChave; continue; }
+    // descChave: descrição antiga do leitor de PDF (ver lerFatura), mantida na chave para não duplicar
+    const base = `${l.data}|${l.valor.toFixed(2)}|${normDesc(l.descChave ?? l.descricao).slice(0, 80)}|${conta}`;
+    delete l.descChave; // não vai para o banco
     const n = (cont.get(base) || 0) + 1;
     cont.set(base, n);
     l.chave = `h:${base}|${n}`;
@@ -155,7 +157,7 @@ export async function lerExtrato(file) {
   // PDF (extrato da conta ou fatura do cartão): leitor próprio, carregado só quando precisa
   const inicio = new Uint8Array(await file.slice(0, 5).arrayBuffer());
   if (/\.pdf$/i.test(file.name) || String.fromCharCode(...inicio) === '%PDF-') {
-    const { lerPDF } = await import('./pdf-extrato.js?v=20261213115242');
+    const { lerPDF } = await import('./pdf-extrato.js?v=20261224143616');
     const r = await lerPDF(file);
     chavesPorOcorrencia(r.linhas, r.conta);
     return r;

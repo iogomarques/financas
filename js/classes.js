@@ -3,7 +3,7 @@
 // Separação pessoal × empresa é por LANÇAMENTO (não por conta): a mesma conta pode ter os dois.
 // Ordem para decidir o lado de um lançamento:
 //   1. lado escolhido na regra  →  2. lado padrão da categoria  →  3. o que já estava no lançamento
-import { normDesc } from './extrato.js?v=20261213115242';
+import { normDesc } from './extrato.js?v=20261224143616';
 
 /** Sugestões para começar: [nome, cor, lado padrão ('empresa' | 'pessoal' | null = depende)] */
 export const CLASSES_SUGERIDAS = [
@@ -103,13 +103,21 @@ export function detectarTransferencia(descricao, meusNomes = []) {
  * Usada para agrupar compras parecidas e como texto das regras.
  */
 export function textoBase(descricao) {
-  return normDesc(descricao)
+  const n = normDesc(descricao);
+  const base = n
     .replace(/[0-9]+/g, ' ')
     .replace(/[^a-z\s&.-]/g, ' ')
     .replace(/(^|\s)[.\-&]+(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 80);
+  // "PIX RECEBIDO 19003612000166": sem o número sobra só "pix recebido", que juntaria todas as pessoas num grupo
+  // só (e uma regra "pix recebido" pegaria todo Pix). Nesse caso o CPF/CNPJ é quem identifica e fica na base.
+  if (base.split(' ').every((p) => GENERICAS.has(p))) {
+    const doc = /\d{11,14}/.exec(n.replace(/[.\-/]/g, ''));
+    if (doc) return `${base} ${doc[0]}`.trim();
+  }
+  return base;
 }
 
 /** Regra que vale para a descrição (a de texto mais longo/específico vence). */

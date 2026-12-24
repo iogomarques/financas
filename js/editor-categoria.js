@@ -2,7 +2,7 @@
 // Categoria principal: escolhe ícone (com busca) e cor; uma cor já usada por outra categoria fica bloqueada.
 // Subcategoria: só nome, lado e "dentro de"; ícone e cor vêm da principal.
 // `ctx` traz do app.js o estado e as funções de apoio.
-import { GRUPOS_ICONES, CORES_CATEGORIA } from './icones.js?v=20261213115242';
+import { GRUPOS_ICONES, CORES_CATEGORIA } from './icones.js?v=20261224143616';
 
 const LADOS = [['', 'Depende'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']];
 

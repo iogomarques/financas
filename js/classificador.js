@@ -11,8 +11,8 @@
 //
 // "Certeza" é aplicada sozinha na importação; "sugestão" aparece na tela Classificar para
 // confirmar com um clique. Cada confirmação vira histórico e passa a valer como certeza.
-import { normDesc } from './extrato.js?v=20261213115242';
-import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261213115242';
+import { normDesc } from './extrato.js?v=20261224143616';
+import { textoBase, palavrasChave, mesmaLoja, regraPara } from './classes.js?v=20261224143616';
 
 /* ------------------------------------------------------------ modelo de categorias
    Conjunto inicial (o mesmo que a família já usa): [nome, cor, lado padrão, subcategorias, ícone].
@@ -73,7 +73,8 @@ const PALAVRAS = [
   [/\biof\b/, ['Impostos, Taxas e Etc > IOF', 'Tarifas bancárias'], true],
   [/juros saldo|juros (de )?(mora|atraso|cheque)|encargos|\bjuros\b/, ['Impostos, Taxas e Etc > Juros', 'Tarifas bancárias'], true],
   [/\btarifa|seguro cheque|pacote de servicos|mensalidade pacote|cesta de servicos|anuidade/, ['Impostos, Taxas e Etc > Outros', 'Tarifas bancárias'], true],
-  [/\bdarf\b|simples nacional|\bdas\b|receita federal|ministerio da fazenda|sefaz|secretaria da fazenda|\biss\b|\binss\b|\bgps\b|municipio de|prefeitura|detran|departamento estadual/,
+  // "DAS" só com contexto de imposto: sozinho é só "das" ("REI DAS JOIAS", "CASA DAS TINTAS")
+  [/\bdarf\b|simples nacional|\b(pgto|pagto|pagamento|guia|boleto)\.? (do )?das\b|\bdas (mei|simples)\b|receita federal|ministerio da fazenda|sefaz|secretaria da fazenda|\biss\b|\binss\b|\bgps\b|municipio de|prefeitura|detran|departamento estadual/,
     { empresa: ['Despesas de Instalação > Impostos', 'Impostos, Taxas e Etc > Outros', 'Impostos e taxas'], pessoal: ['Impostos, Taxas e Etc > Outros', 'Impostos e taxas'] }, false],
   [/\bipva\b/, ['Transporte > IPVA', 'Impostos e taxas'], true],
   [/\biptu\b/, ['Pró-Labore > IPTU', 'Impostos e taxas'], true],
@@ -84,8 +85,10 @@ const PALAVRAS = [
   [/equatorial|energia|\benel\b|cemig|copel|\bcelg\b|neoenergia/, ['Moradia/Família > Luz', 'Luz, água e gás'], false],
   [/saneago|agua e esgoto|sabesp|copasa|saneamento/, ['Moradia/Família > Água', 'Luz, água e gás'], false],
   [/telefon|\btim\b|timfixo|\bvivo\b|\bclaro\b|\boi\b|celular|internet|fibra/, ['Moradia/Família > Telefones', 'Telefone e internet'], false],
+  // Antes do supermercado: "MERCADO*MERCADOLIVRE" e "MERCADO*LOJA" são do Mercado Livre/Mercado Pago, não supermercado
+  [/mercado ?livre|mercadolivre|mercado ?pago|\bmercado\s?\*/, ['Compras > Outros', 'Compras'], false],
   [/supermerc|sendas|assai|atacad|carrefour|cencosud|hipermerc|mercearia|hortifr|acougue|casa de carne|\bmercado\b|comercio atacadista/, ['Moradia/Família > Mercado', 'Mercado'], false],
-  [/panificadora|\bpanif|padaria|lanchon|lanches|restaurant|ifood|bar e lanch|pizzar|churrasc|marmit|pamonh|sorvet|\bcafe\b|cafeteria|\bfood\b|99food|acai|espetinho|jantinha|delicias|\bbob ?s\b/,
+  [/panificadora|\bpanif|padaria|lanchon|lanches|restaurant|ifood|\bifd\b|bar e lanch|pizzar|churrasc|marmit|pamonh|sorvet|\bcafe\b|cafeteria|\bfood\b|99food|acai|espetinho|jantinha|delicias|\bbob ?s\b/,
     { empresa: ['Despesas de Instalação > Alimentação', 'Restaurantes e lanches'], pessoal: ['Moradia/Família > Alimentação', 'Restaurantes e lanches'] }, false],
   [/posto|combust|ipiranga|\bshell\b|petrobras|petro|br mania|gasolina|diesel/,
     { empresa: ['Despesas de Instalação > Combustível', 'Transporte > Combustível', 'Combustível'], pessoal: ['Transporte > Combustível', 'Combustível'] }, false],
@@ -98,15 +101,15 @@ const PALAVRAS = [
     { empresa: ['Despesas de Instalação > Manutenção Veículo', 'Transporte > Manutenção Veículo'], pessoal: ['Transporte > Manutenção Veículo', 'Manutenção e serviços'] }, false],
   [/porto seguro|azul seguro|tokio marine|allianz|mapfre|hdi seguros|bradesco seguros|\bseguro\b/, ['Transporte > Seguro'], false],
   [/farmac|\bdrog|drogasil|\braia\b|pague menos|clinica|hospital|laborat|odonto|unimed/, ['Moradia/Família > Saúde', 'Saúde e farmácia'], false],
-  [/netflix|spotify|melimais|prime video|amazon prime|disney|youtube|google one|icloud|apple\.com|globoplay|deezer|hbo|max\.com/, ['Moradia/Família > Assinaturas', 'Assinaturas'], false],
+  [/netflix|spotify|melimais|prime video|amazon prime|kindle unl|disney|youtube|google one|icloud|apple\.com|apple com ?\/? ?bill|globoplay|deezer|hbo|max\.com/, ['Moradia/Família > Assinaturas', 'Assinaturas'], false],
   [/microsoft|adobe|google workspace|gsuite|canva|dropbox|hostinger|hostgator|registro\.br|github/, ['Informática > Assinaturas', 'Assinaturas'], false],
   [/arquidiocese|diocese|paroquia|igreja|dizimo|santuario/, ['Moradia/Família > Outros', 'Outros'], false],
-  [/materiais eletricos|material eletrico|eletricos|eletrica|ferrag|ferrament|parafus|material de constr|solar\b|irrig/, { empresa: ['Pagamentos Fornecedores > Outros', 'Fornecedores'], pessoal: ['Compras > Outros', 'Compras'] }, false],
+  [/materiais eletricos|material eletrico|eletricos|eletrica|ferrag|ferrament|parafus|material de constr|leroy merlin|solar\b|irrig/, { empresa: ['Pagamentos Fornecedores > Outros', 'Fornecedores'], pessoal: ['Compras > Outros', 'Compras'] }, false],
   [/decolar|latam|\bgol linhas|voeazul|azul linhas|smiles|123 ?milhas|localiza|movida|\bunidas\b|maxmilhas|hurb/, ['Viagens > Outros'], false],
   [/joias|joalher|vivara|pandora|boticario|\bnatura\b|presente|floricultura/, ['Compras > Presentes', 'Compras'], false],
   [/\bdell\b|kabum|samsung|apple store|eletronic|informatica|celulares|pichau|terabyte|positivo/, ['Compras > Tecnologia', 'Compras'], false],
   [/puma|olympikus|centauro|netshoes|\bnike\b|adidas|sapato|calcados|enxova|outlet|\bmodas?\b|lofty/, ['Compras > Vestuário', 'Compras'], false],
-  [/renner|riachuelo|\bc ?& ?a\b|\bcea\b|zara|hering|calcad|roupa|confec/, ['Compras > Vestuário', 'Compras'], false],
+  [/renner|riachuelo|\bc ?& ?a\b|\bcea\b|zara|hering|calcad|roupa|confec|pernambucanas|\blevis\b|dress to/, ['Compras > Vestuário', 'Compras'], false],
   [/magazine|americanas|shopee|mercado ?livre|mercadolivre|amazon|aliexpress|shein|casas bahia/, ['Compras > Outros', 'Compras'], false],
   [/pagamento cartao|fatura|cartao credito|fat\.? ?cartao/, ['Cartões de crédito', 'Fatura do cartão (sem detalhe)'], true],
 ];

@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261213115242';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261213115242';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261213115242';
-import { lerPlanilha } from './importer.js?v=20261213115242';
-import { normDesc } from './extrato.js?v=20261213115242';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261213115242';
-import { ILUSTRA } from './ilustra.js?v=20261213115242';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261213115242';
-import { CORES_CATEGORIA } from './icones.js?v=20261213115242';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261213115242';
-import { abrirImportacaoLote } from './importar.js?v=20261213115242';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224143616';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224143616';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224143616';
+import { lerPlanilha } from './importer.js?v=20261224143616';
+import { normDesc } from './extrato.js?v=20261224143616';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224143616';
+import { ILUSTRA } from './ilustra.js?v=20261224143616';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224143616';
+import { CORES_CATEGORIA } from './icones.js?v=20261224143616';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224143616';
+import { abrirImportacaoLote } from './importar.js?v=20261224143616';
 
 const app = document.getElementById('app');
 const S = {
@@ -263,7 +263,26 @@ const diasEntre = (a, b) => Math.abs((new Date(a + 'T12:00:00') - new Date(b + '
  */
 /** Lado da conta/cartão: 'empresa' (subtipo empresa) ou 'pessoal'. */
 const ladoDaConta = (id) => (S.data.categorias.find((c) => c.id === id)?.subtipo === 'empresa' ? 'empresa' : 'pessoal');
+/* conferir() compara cada lançamento com os outros (pesado com milhares) e roda a cada tela, por causa do contador
+   do menu. Guarda o resultado enquanto nada do que ele usa mudou: lançamentos (campos lidos aqui), contas,
+   "Está certo" marcados e os seus nomes. A assinatura é uma passada só pelos dados. */
+const cacheConferir = { assinatura: null, porPrefixo: new Map() };
+function assinaturaConferir() {
+  let h = 0;
+  const mistura = (txt) => { for (let i = 0; i < txt.length; i++) h = (Math.imul(h, 31) + txt.charCodeAt(i)) | 0; };
+  for (const l of S.data.lancamentos) mistura(`${l.id}|${l.data}|${l.valor}|${l.destino}|${l.sentido}|${l.categoria_id}|${l.chave}|${l.conta}|${l.descricao}\n`);
+  for (const c of S.data.categorias) mistura(`${c.id}|${c.nome}|${c.tipo}|${c.subtipo}\n`);
+  let ign = ''; try { ign = localStorage.getItem(IGNORADOS_KEY) || ''; } catch { /* sem armazenamento */ }
+  mistura(ign); mistura(JSON.stringify(prefs().meus_nomes || []));
+  return `${S.data.lancamentos.length}:${S.data.categorias.length}:${h}`;
+}
 function conferir(prefixo = '') {
+  const assinatura = assinaturaConferir();
+  if (assinatura !== cacheConferir.assinatura) { cacheConferir.assinatura = assinatura; cacheConferir.porPrefixo.clear(); }
+  if (!cacheConferir.porPrefixo.has(prefixo)) cacheConferir.porPrefixo.set(prefixo, conferirAgora(prefixo));
+  return cacheConferir.porPrefixo.get(prefixo);
+}
+function conferirAgora(prefixo = '') {
   const doMes = S.data.lancamentos.filter((l) => !prefixo || String(l.data).startsWith(prefixo));
   const ignorados = lerIgnorados();
   const nomes = prefs().meus_nomes || [];
@@ -875,8 +894,10 @@ async function carregar() {
     // Cada login tem um perfil interno (o banco suporta mais de um, a tela não mostra).
     if (!S.data.perfis.length) S.data.perfis.push(await S.store.savePerfil({ nome: 'Pessoal', tipo: 'pessoal', ordem: 1 }));
     S.perfilId = S.data.perfis[0].id;
+    return true;
   } catch (e) {
     toast('Erro ao carregar dados: ' + e.message, 'erro');
+    return false;
   }
 }
 
@@ -1150,9 +1171,9 @@ function bindShell(r) {
   // Sincronizar: busca de novo os dados (o que foi lançado em outro aparelho aparece)
   app.querySelector('[data-a="sincronizar"]')?.addEventListener('click', async (e) => {
     e.currentTarget.classList.add('girando');
-    await carregar();
+    const ok = await carregar();
     render();
-    toast('Dados atualizados.');
+    if (ok) toast('Dados atualizados.');
   });
   // Botão + da barra do mês (como no Minhas Finanças): nova transação
   app.querySelectorAll('[data-a="novo-rapido"]').forEach((b) => b.addEventListener('click', () => abrirLancamento(null, { ano: r.ano || anoAtual(), mes: r.mes || new Date().getMonth() + 1 })));
@@ -1211,7 +1232,7 @@ function renderLogin(modo = 'entrar') {
   const form = app.querySelector('form');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = form.querySelector('button');
+    const btn = form.querySelector('button[type="submit"]');
     const err = form.querySelector('.erro-msg');
     btn.disabled = true;
     err.hidden = true;
@@ -2449,14 +2470,14 @@ function bindQuadros(main, modo, defs) {
   main.querySelectorAll('.mf-menu-pop').forEach((p) => p.addEventListener('click', (e) => e.stopPropagation()));
   main.querySelectorAll('[data-esconder]').forEach((b) => b.addEventListener('click', async () => {
     const cfg = cfgResumo(modo);
-    await salvarCfgResumo(modo, { ...cfg, ocultos: [...new Set([...cfg.ocultos, b.dataset.esconder])] });
+    try { await salvarCfgResumo(modo, { ...cfg, ocultos: [...new Set([...cfg.ocultos, b.dataset.esconder])] }); } catch (e) { toast(e.message, 'erro'); return; }
     toast('Quadro escondido. Para mostrar de novo: Configurar resumo, no fim da tela.');
     render();
   }));
   main.querySelectorAll('[data-qtd]').forEach((b) => b.addEventListener('click', async () => {
     const [id, n] = b.dataset.qtd.split(':');
     const cfg = cfgResumo(modo);
-    await salvarCfgResumo(modo, { ...cfg, qtd: { ...cfg.qtd, [id]: Number(n) } });
+    try { await salvarCfgResumo(modo, { ...cfg, qtd: { ...cfg.qtd, [id]: Number(n) } }); } catch (e) { toast(e.message, 'erro'); return; }
     render();
   }));
   main.querySelectorAll('[data-expandir]').forEach((b) => b.addEventListener('click', () => {
@@ -2512,7 +2533,9 @@ function abrirConfigResumo(modo, defs) {
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        await salvarCfgResumo(modo, { ...cfg, ordem, ocultos: [...ocultos] });
+        // ordem igual à padrão = sem ordem própria (o celular volta a usar ORDEM_CELULAR)
+        const ordemSalva = ordem.join() === defs.map((d) => d.id).join() ? [] : ordem;
+        await salvarCfgResumo(modo, { ...cfg, ordem: ordemSalva, ocultos: [...ocultos] });
         dlg.close(); dlg.remove();
         toast('Resumo atualizado.');
         render();
@@ -2619,7 +2642,7 @@ function buscarInteligente(texto, anoSel, mesSel) {
     && (!escopo || l.escopo === escopo)
     && (vMin === null || l.valor > vMin) && (vMax === null || l.valor <= vMax));
   const itens = palavras.length ? base.filter((l) => { const d = normDesc(l.descricao); return palavras.every((p) => d.includes(p)); }) : base;
-  if (ordem) itens.sort((a, b) => (ordem === 'desc' ? b.valor - a.valor : a.valor - b.valor));
+  if (ordem) itens.sort((a, b) => (ordem === 'desc' ? valorLiq(b) - valorLiq(a) : valorLiq(a) - valorLiq(b))); // estorno vai para o fim, não para o topo
   else itens.sort((a, b) => b.data.localeCompare(a.data));
   const desp = itens.filter((l) => l.destino === 'despesa').reduce((s, l) => s + valorLiq(l), 0);
   const rec = itens.filter((l) => l.destino === 'receita' || l.destino === 'rendimento').reduce((s, l) => s + valorLiq(l), 0);
@@ -3339,7 +3362,8 @@ function renderCartoesMF(main, ano, mes) {
   // "Faturas atuais" (como no app): mostra a fatura aberta de cada cartão em vez da que vence no mês escolhido
   const atuais = !!S.faturasAtuais;
   const faturas = cartoes.map((c) => { const f = atuais ? (faturaAberta(c) || faturaDoMes(c, ano, mes)) : faturaDoMes(c, ano, mes); return { c, f, lim: limiteCartao(c) }; });
-  const pagas = faturas.filter((x) => x.f && x.f.status === 'paga').reduce((s, x) => s + x.f.total, 0);
+  // paga em parte: o que já foi pago sai de "Pendentes"
+  const pagas = faturas.reduce((s, x) => s + (x.f?.status === 'paga' ? x.f.total : x.f?.status === 'parcial' ? Math.min(x.f.valorPago, x.f.total) : 0), 0);
   const total = faturas.reduce((s, x) => s + (x.f?.total || 0), 0);
   const tile = (x) => tileCartao(x, ano, mes);
   main.innerHTML = `
@@ -3350,7 +3374,9 @@ function renderCartoesMF(main, ano, mes) {
         <span class="total">Total faturas: <b>${fmtBRL(total)}</b></span></div>`
       : `<section class="card"><div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>Nenhum cartão de crédito cadastrado.</span><a class="btn primario" href="#/ajustes">Cadastrar um cartão</a></div></section>`}`;
   main.querySelectorAll('[data-cartao]').forEach((el) => {
-    const abrir = () => { S.cartaoSel = el.dataset.cartao; location.hash = `#/cartoes/${ano}/${mes}/${el.dataset.cartao}`; };
+    // abre a fatura mostrada no card (com "Faturas atuais" ligada, pode ser de outro mês)
+    const f = faturas.find((x) => x.c.id === el.dataset.cartao)?.f;
+    const abrir = () => { S.cartaoSel = el.dataset.cartao; location.hash = `#/cartoes/${f ? f.ano : ano}/${f ? f.mes : mes}/${el.dataset.cartao}`; };
     el.addEventListener('click', (e) => { if (!e.target.closest('button')) abrir(); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === el) abrir(); });
   });
@@ -3386,7 +3412,7 @@ function renderCartoes(main, ano, mes) {
   const totDeb = debitos.reduce((s, c) => s + (l.desp[c.id] ?? 0), 0);
   const limites = controle ? creditos.map((c) => limiteCartao(c)).filter(Boolean) : [];
   const dispTotal = limites.reduce((s, x) => s + x.disponivel, 0);
-  const sel = todas.find((c) => c.id === S.cartaoSel) || creditos[0] || debitos[0];
+  const sel = todas.find((c) => c.id === S.cartaoSel) || creditos[0] || debitos[0] || todas[0]; // todas arquivadas: não quebra a tela
   S.cartaoSel = sel?.id;
 
   // Detalhes do cartão escolhido (por fatura quando o cartão tem os dias)
@@ -3791,7 +3817,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
   const cab = (titulo, sub = '') => `<div class="mf-cab"><div><h2>${titulo}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div></div>`;
   const vazio = (txt) => `<div class="mf-vazio">${ICON.nuvem}<b>Nada aqui</b><span>${txt}</span></div>`;
   const legIcones = (fatias) => `<ul class="mf-leg-cat">${fatias.slice(0, 8).map((f) => `<li title="${esc(f.nome)}: ${fmtBRL(f.v)}">${iconeCat(f.c, 'mini', f.cor)}<span>${esc(f.nome)}</span></li>`).join('')}</ul>`;
-  const listaLado = (itens, total) => `<div class="mf-lado-lista">${itens.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${total ? Math.round((x.v / total) * 100) : 0}%</small></div>`).join('')}</div>`;
+  const listaLado = (itens, total) => `<div class="mf-lado-lista">${itens.map((x) => `<div class="mf-lado-item"><i class="ponto" style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${pctTexto(x.v, total)}</small></div>`).join('')}</div>`;
   const doisLados = (ls) => {
     const cartao = soma(ls.filter((l) => contaPorId(l.categoria_id)?.tipo === 'credito'));
     return [{ nome: 'Cartões', cor: '#a855f7', v: cartao }, { nome: 'Conta / débito', cor: '#06b6d4', v: soma(ls) - cartao }].filter((x) => x.v > 0);
@@ -3806,17 +3832,19 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
     const somaTop = top.reduce((s, f) => s + f.v, 0);
     const recs = dadosRecorrencia(ls).filter((x) => x.v > 0);
     const dc = doisLados(ls);
+    // % sobre as fatias positivas: um estorno isolado noutra categoria não leva o % acima de 100
+    const somaPos = (d) => d.reduce((s, x) => s + Math.max(0, x.v), 0);
     const nada = `Nenhuma ${tipo} no período.`;
     const roscaCard = (id, titulo, sub, dados, extra) => `<section class="card">${cab(titulo, sub)}
       ${dados.length ? `<div class="rosca mf-rosca"><canvas id="${id}"></canvas><div class="rosca-centro"><strong>${fmtBRL(total)}</strong><span>Total</span></div></div>${extra}` : vazio(nada)}</section>`;
     return `<div class="graf-duplo">
       <section class="card">${cab('Ranking categorias', `${rotulo} · ${esc(nomePer)}`)}
         ${top.length ? `<div class="canvas-box" style="height:${Math.max(150, top.length * 42 + 30)}px"><canvas id="g-rank"></canvas></div>
-          <p class="hint">Essas categorias somam ${fmtBRL(somaTop)}: ${total ? Math.round((somaTop / total) * 100) : 0}% do total de ${fmtBRL(total)}.</p>` : vazio(nada)}
+          <p class="hint">Essas categorias somam ${fmtBRL(somaTop)}: ${pctTexto(somaTop, somaPos(fat))} do total de ${fmtBRL(total)}.</p>` : vazio(nada)}
       </section>
       ${roscaCard('g-cat', `${rotulo} por categoria`, esc(nomePer), fat, legIcones(fat))}
-      ${roscaCard('g-recor', `${rotulo} por recorrência`, 'Fixas, parceladas e variáveis', recs, listaLado(recs, total))}
-      ${roscaCard('g-dc', `${rotulo} débito × crédito`, 'Direto da conta ou no cartão', dc, listaLado(dc, total))}
+      ${roscaCard('g-recor', `${rotulo} por recorrência`, 'Fixas, parceladas e variáveis', recs, listaLado(recs, somaPos(recs)))}
+      ${roscaCard('g-dc', `${rotulo} débito × crédito`, 'Direto da conta ou no cartão', dc, listaLado(dc, somaPos(dc)))}
       <section class="card">${cab(`Evolução das ${rotulo.toLowerCase()}`, 'Últimos 7 dias')}
         <div class="canvas-box mf-evol-box"><canvas id="g-7d"></canvas></div>
         <div class="mf-evol-leg"><span class="${tipo === 'despesa' ? 'neg' : 'pos'}">Diário</span><span class="azul">Acumulado no mês</span></div>
@@ -3889,7 +3917,7 @@ function renderGraficosMF(main, ano, mes, aba = 'despesas') {
     const ls = tipo === 'receita' ? rec : desp;
     const fat = fatiasPorCategoria(ls);
     const top = fat.slice(0, 5);
-    const total = soma(ls);
+    const total = fat.reduce((s, f) => s + Math.max(0, f.v), 0); // base do %: fatias positivas
     novo('g-rank', {
       type: 'bar',
       data: { labels: top.map((f) => f.nome), datasets: [{ data: top.map((f) => f.v), backgroundColor: top.map((f) => f.cor), borderRadius: 999, borderSkipped: false, maxBarThickness: 26 }] },
@@ -4290,16 +4318,17 @@ function dadosRecorrencia(lancs) {
 function blocoRecorrencia(lancs, id) {
   const d = dadosRecorrencia(lancs);
   const total = d.reduce((s, x) => s + x.v, 0);
-  if (!total) return '<p class="sub">Nenhum gasto no período.</p>';
+  if (total <= 0) return '<p class="sub">Nenhum gasto no período.</p>';
+  const base = d.reduce((s, x) => s + Math.max(0, x.v), 0); // % sobre as fatias positivas (estorno isolado não passa de 100%)
   return `<div class="graf-rosca">
     <div class="rosca pequena"><canvas id="${id}"></canvas><div class="rosca-centro"><span>Total</span><strong>${grande(total)}</strong></div></div>
-    <ul class="leg-rosca">${d.map((x) => `<li><i style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${Math.round((x.v / total) * 100)}%</small></li>`).join('')}</ul>
+    <ul class="leg-rosca">${d.map((x) => `<li><i style="background:${x.cor}"></i><span>${x.nome}</span><b>${fmtBRL(x.v)}</b><small>${pctTexto(x.v, base)}</small></li>`).join('')}</ul>
   </div>`;
 }
 function roscaRecorrencia(main, id, lancs) {
   const el = main.querySelector('#' + id);
   if (!el || !window.Chart) return;
-  const d = dadosRecorrencia(lancs);
+  const d = dadosRecorrencia(lancs).filter((x) => x.v > 0);
   S.charts.push(new Chart(el, {
     type: 'doughnut',
     data: { labels: d.map((x) => x.nome), datasets: [{ data: d.map((x) => x.v), backgroundColor: d.map((x) => x.cor), borderWidth: 2, borderColor: cssVar('--surface'), hoverOffset: 4 }] },
@@ -4546,7 +4575,7 @@ function renderCartao(main, ano, mes, id) {
     renderCartao._t = setTimeout(() => { ext.busca = busca.value; render(); const b2 = app.querySelector('[data-ext="busca"]'); if (b2) { b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250);
   });
   bindExtrato(main, ano, mes);
-  roscaRecorrencia(main, 'g-rec-cartao', compras);
+  roscaRecorrencia(main, 'g-rec-cartao', fat ? fat.despesas : compras);
   const canvas = main.querySelector('#g-faturas');
   if (canvas && window.Chart) {
     const meses = Array.from({ length: 12 }, (_, i) => { const d = new Date(ano, mes - 12 + i, 1); return { ano: d.getFullYear(), mes: d.getMonth() + 1 }; });
@@ -4583,7 +4612,7 @@ function renderConta(main, ano, mes, id) {
   const fc = S.extConta || (S.extConta = { busca: '' });
   const listaExt = doMes.filter((l) => !fc.busca || normDesc(l.descricao).includes(normDesc(fc.busca)));
   const mov = (ic, cor, nome, ls) => `<div class="mf-mov"><span class="mf-mov-ic" style="--cor:${cor}">${mi(ic)}</span><div class="mf-mov-txt"><b>${nome}</b><small>Efetivadas</small><small>Pendentes</small></div>
-    <div class="mf-mov-val"><b>${fmtBRL(ef(ls))}</b><small>${fmtBRL(ef(ls))}</small><small>${fmtBRL(pe(ls))}</small></div></div>`;
+    <div class="mf-mov-val"><b>${fmtBRL(soma(ls))}</b><small>${fmtBRL(ef(ls))}</small><small>${fmtBRL(pe(ls))}</small></div></div>`;
 
   main.innerHTML = `
     ${cabecalhoMes(ano, mes, '#/contas', `
@@ -4785,8 +4814,14 @@ function bindSemClasses(main) {
     e.currentTarget.disabled = true;
     b.classList.add('ocupado');
     try {
-      const n = await criarClassesSugeridas(b.dataset.tipo || 'despesa');
-      toast(n ? `${n} categorias e subcategorias criadas.` : 'Todas as categorias do modelo já existem.');
+      const tipo = b.dataset.tipo || 'despesa';
+      const outro = tipo === 'despesa' ? 'receita' : 'despesa';
+      // Quem começa do zero ganha também o outro lado (sem categorias de receita, nenhuma receita
+      // importada recebe sugestão). Se já existe alguma categoria do outro tipo, não mexe nele.
+      const criarOutro = !S.data.classes.some((c) => tipoDaClasse(c) === outro);
+      let n = await criarClassesSugeridas(tipo);
+      if (criarOutro) n += await criarClassesSugeridas(outro);
+      toast(n ? `${n} categorias e subcategorias criadas${criarOutro ? ' (gastos e receitas)' : ''}.` : 'Todas as categorias do modelo já existem.');
       render();
     } catch (ex) { toast(ex.message, 'erro'); b.disabled = false; b.classList.remove('ocupado'); }
   }));
@@ -4827,19 +4862,39 @@ function renderClassificar(main, ano, mes) {
     const k = l.data.slice(0, 7);
     if (k !== prefixo) outros.set(k, (outros.get(k) || 0) + 1);
   }
-  // Agrupa pelas palavras que identificam a loja/pessoa ("mercadolivre", "joao silva"), ignorando "PIX ENVIADO", datas e códigos
+  // Agrupa pelas palavras que identificam a loja/pessoa ("mercadolivre", "joao silva"), ignorando "PIX ENVIADO", datas e códigos.
+  // A mesma loja com sugestões diferentes vira grupos separados: "AMAZON BR" (compra) × "AMAZON PRIME" (assinatura).
+  const contaPorId = new Map(S.data.categorias.map((c) => [c.id, c]));
+  const sugMemo = new Map();
+  const sugDe = (l) => {
+    const esc0 = l.escopo || escopoDaConta(contaPorId.get(l.categoria_id));
+    const k = `${esc0}|${l.descricao}`;
+    if (!sugMemo.has(k)) {
+      const s = sugerirClasse(l.descricao, tipo, esc0);
+      sugMemo.set(k, s.classe_id && classePorId(s.classe_id) ? s : null);
+    }
+    return sugMemo.get(k);
+  };
   const mapa = new Map();
   for (const l of pendTodos) {
     const b = regraPadrao(l.descricao) || normDesc(l.descricao) || 'sem descricao';
-    if (!mapa.has(b)) mapa.set(b, []);
-    mapa.get(b).push(l);
+    const k = `${b}|${sugDe(l)?.classe_id || ''}`;
+    if (!mapa.has(k)) mapa.set(k, { base: b, ls: [] });
+    mapa.get(k).ls.push(l);
   }
+  const gruposPorBase = new Map();
+  for (const { base } of mapa.values()) gruposPorBase.set(base, (gruposPorBase.get(base) || 0) + 1);
   const problemas = conferir(tudo ? '' : prefixo);
   const todosGrupos = [...mapa.entries()]
-    .map(([base, ls]) => {
-      const conta = S.data.categorias.find((c) => c.id === ls[0].categoria_id);
-      const sug = sugerirClasse(ls[0].descricao, tipo, ls[0].escopo || escopoDaConta(conta));
-      return { base, ls, total: ls.reduce((s, l) => s + valorLiq(l), 0), sug: sug.classe_id && classePorId(sug.classe_id) ? sug : null };
+    .map(([chave, { base, ls }]) => {
+      // Loja dividida em grupos: a regra "amazon" levaria a assinatura junto com as compras.
+      // A regra fica mais específica ("amazon prime") e só vem marcada se cobrir o grupo todo.
+      let texto = base; let lembrar = true;
+      if (gruposPorBase.get(base) > 1) {
+        texto = palavrasChave(ls[0].descricao).slice(0, 2).join(' ') || base;
+        lembrar = texto !== base && ls.every((l) => textoBase(l.descricao).includes(texto));
+      }
+      return { base: chave, texto, lembrar, ls, total: ls.reduce((s, l) => s + valorLiq(l), 0), sug: sugDe(ls[0]) };
     })
     // primeiro o que resolve mais de uma vez (mais lançamentos), depois o maior valor
     .sort((a, b) => b.ls.length - a.ls.length || b.total - a.total);
@@ -4948,8 +5003,8 @@ function renderClassificar(main, ano, mes) {
         })()}
         </details>
         <div class="grupo-pe">
-          <label class="check-linha"><input type="checkbox" data-lembrar checked> Lembrar: sempre que a descrição tiver
-            <input class="regra-texto" data-texto value="${esc(g.base)}" aria-label="Texto da regra"></label>
+          <label class="check-linha"><input type="checkbox" data-lembrar ${g.lembrar ? 'checked' : ''}> Lembrar: sempre que a descrição tiver
+            <input class="regra-texto" data-texto value="${esc(g.texto)}" aria-label="Texto da regra"></label>
           ${g.ls.length > 1 ? `<details><summary>Escolher quais (${g.ls.length})</summary>
             <div class="grupo-itens">${g.ls.map((l) => `<label class="check-linha"><input type="checkbox" data-id="${l.id}" checked>
               ${fmtDia(l.data)}${tudo ? `/${l.data.slice(2, 4)}` : ''} · ${esc(l.descricao)} · <b>${fmtBRL(l.valor)}</b></label>`).join('')}</div></details>` : ''}
@@ -5860,9 +5915,9 @@ const GLOSSARIO = [
    categorias, pessoal/empresa, valor e texto. Agrupa por categoria, conta, mês, dia, descrição ou
    pessoal × empresa, mostra gráfico + tabela + lista e exporta para Excel (CSV) ou imprime.
    Os filtros ficam lembrados neste navegador. */
-const REL_PADRAO = { periodo: 'mes', de: '', ate: '', tipo: 'despesas', texto: '', contas: [], classes: [], lado: 'todos', min: '', max: '', grupo: 'categoria', ordem: 'data' };
+const REL_PADRAO = { periodo: 'mes', de: '', ate: '', mesSel: '', tipo: 'despesas', texto: '', contas: [], classes: [], lado: 'todos', min: '', max: '', grupo: 'categoria', ordem: 'data' };
 const REL_PERIODOS = [['mes', 'Este mês'], ['mes-passado', 'Mês passado'], ['3m', 'Últimos 3 meses'], ['6m', 'Últimos 6 meses'], ['12m', 'Últimos 12 meses'],
-  ['ano', 'Este ano'], ['ano-passado', 'Ano passado'], ['tudo', 'Todo o período'], ['personalizado', 'Escolher datas']];
+  ['ano', 'Este ano'], ['ano-passado', 'Ano passado'], ['tudo', 'Todo o período'], ['um-mes', 'Um mês específico'], ['personalizado', 'Escolher datas']];
 const REL_TIPOS = [['despesas', 'Despesas'], ['receitas', 'Receitas'], ['transferencias', 'Transferências'], ['todas', 'Todas']];
 const REL_GRUPOS = [['categoria', 'Categoria'], ['conta', 'Conta / cartão'], ['mes', 'Mês'], ['dia', 'Dia'], ['descricao', 'Descrição'], ['lado', 'Pessoal × empresa']];
 const REL_LIMITE_LISTA = 200;
@@ -5888,6 +5943,7 @@ function relIntervalo(f) {
     case '12m': return [inicio(12), isoFim(a, m)];
     case 'ano': return [`${a}-01-01`, `${a}-12-31`];
     case 'ano-passado': return [`${a - 1}-01-01`, `${a - 1}-12-31`];
+    case 'um-mes': { const [ya, ym] = String(f.mesSel || `${a}-${pad2(m)}`).split('-').map(Number); return [`${ya}-${pad2(ym)}-01`, isoFim(ya, ym)]; }
     case 'personalizado': return [f.de || '0000-01-01', f.ate || '9999-12-31'];
     default: return ['0000-01-01', '9999-12-31'];
   }
@@ -5962,7 +6018,7 @@ function relAgrupar(f, lista) {
 function relDescricao(f) {
   const [de, ate] = relIntervalo(f);
   const dataBR = (iso) => iso.split('-').reverse().join('/');
-  const per = f.periodo === 'tudo' ? 'todo o período' : f.periodo === 'personalizado'
+  const per = f.periodo === 'tudo' ? 'todo o período' : f.periodo === 'um-mes' ? `${MESES[Number(de.slice(5, 7)) - 1]} de ${de.slice(0, 4)}` : f.periodo === 'personalizado'
     ? `${f.de ? dataBR(f.de) : 'o início'} até ${f.ate ? dataBR(f.ate) : 'hoje'}` : `${dataBR(de)} a ${dataBR(ate)}`;
   return `${REL_TIPOS.find((t) => t[0] === f.tipo)[1]} · ${per}`;
 }
@@ -5980,7 +6036,9 @@ function renderRelatorios(main) {
   const raizes = classes().filter((c) => !c.pai_id && c.ativo !== false);
   const grupoCls = (tipo, titulo) => {
     const l = raizes.filter((c) => tipoDaClasse(c) === tipo);
-    return l.length ? `<p class="rel-sub">${titulo}</p>${l.map((c) => `<label><input type="checkbox" data-rel-classe value="${c.id}" ${f.classes.includes(c.id) ? 'checked' : ''}>${iconeCat(c, 'mini')}<span>${esc(c.nome)}</span></label>`).join('')}` : '';
+    const caixa = (c, sub) => `<label class="${sub ? 'rel-subcat' : ''}"><input type="checkbox" data-rel-classe value="${c.id}" ${f.classes.includes(c.id) ? 'checked' : ''}>${sub ? '' : iconeCat(c, 'mini')}<span>${esc(c.nome)}</span></label>`;
+    const subsDe = (r) => classes().filter((c) => c.pai_id === r.id && c.ativo !== false);
+    return l.length ? `<p class="rel-sub">${titulo}</p>${l.map((c) => caixa(c, false) + subsDe(c).map((sc) => caixa(sc, true)).join('')).join('')}` : '';
   };
   const clsOpc = `${grupoCls('despesa', 'Gastos')}${grupoCls('receita', 'Receitas')}
     <p class="rel-sub">Outros</p><label><input type="checkbox" data-rel-classe value="sem" ${f.classes.includes('sem') ? 'checked' : ''}>${iconeCat(null, 'mini')}<span>Sem categoria</span></label>`;
@@ -6001,6 +6059,7 @@ function renderRelatorios(main) {
       </div>
       <div class="rel-linha">
         <label class="campo"><span>Período</span><select data-rel-campo="periodo">${opc(REL_PERIODOS, f.periodo)}</select></label>
+        <label class="campo rel-mes" ${f.periodo === 'um-mes' ? '' : 'hidden'}><span>Mês</span><input type="month" data-rel-campo="mesSel" value="${esc(f.mesSel || `${new Date().getFullYear()}-${pad2(new Date().getMonth() + 1)}`)}"></label>
         <label class="campo rel-datas" ${f.periodo === 'personalizado' ? '' : 'hidden'}><span>De</span><input type="date" data-rel-campo="de" value="${esc(f.de)}"></label>
         <label class="campo rel-datas" ${f.periodo === 'personalizado' ? '' : 'hidden'}><span>Até</span><input type="date" data-rel-campo="ate" value="${esc(f.ate)}"></label>
         <div class="campo"><span>Tipo</span><div class="seg rel-seg" role="group" aria-label="Tipo">${REL_TIPOS.map(([v, t]) => `<button type="button" data-rel-tipo="${v}" class="${f.tipo === v ? 'ativo' : ''}" aria-pressed="${f.tipo === v}">${t}</button>`).join('')}</div></div>
@@ -6041,7 +6100,11 @@ function renderRelatorios(main) {
       clearTimeout(t);
       t = setTimeout(() => {
         f[el.dataset.relCampo] = el.value;
-        if (el.dataset.relCampo === 'periodo') main.querySelectorAll('.rel-datas').forEach((x) => { x.hidden = el.value !== 'personalizado'; });
+        if (el.dataset.relCampo === 'periodo') {
+          main.querySelectorAll('.rel-datas').forEach((x) => { x.hidden = el.value !== 'personalizado'; });
+          const mesEl = main.querySelector('.rel-mes'); mesEl.hidden = el.value !== 'um-mes';
+          if (el.value === 'um-mes' && !f.mesSel) f.mesSel = mesEl.querySelector('input').value;
+        }
         mudou();
       }, ev === 'input' ? 250 : 0);
     });
@@ -6080,6 +6143,16 @@ function desenharRelatorio(res, f) {
   if (!lista.length) {
     res.innerHTML = `<section class="card"><p class="rel-desc">${esc(relDescricao(f))}</p><div class="mf-vazio">${ICON.nuvem}<b>Nenhuma transação encontrada</b>
       <span>Tente outro período, tire algum filtro ou busque por outra palavra.</span></div></section>`;
+    // seleção feita em outra busca continua valendo: deixa mudar ou limpar daqui
+    const lt = S.relLote;
+    if (lt?.ligado && lt.ids.size) {
+      res.insertAdjacentHTML('beforeend', `<div class="rel-lote" role="region" aria-label="Mudar em lote">
+        <span class="rel-lote-n"><b>${lt.ids.size.toLocaleString('pt-BR')}</b> ${lt.ids.size === 1 ? 'selecionada' : 'selecionadas'} <small>(de outra busca)</small></span>
+        <button type="button" class="btn pequeno fantasma" data-lote="nenhuma">Desmarcar</button>
+        <button type="button" class="btn primario" data-lote="mudar">${mi('sell')}<span>Mudar categoria</span></button></div>`);
+      res.querySelector('[data-lote="nenhuma"]').addEventListener('click', () => { lt.ids.clear(); desenharRelatorio(res, f); });
+      res.querySelector('[data-lote="mudar"]').addEventListener('click', () => abrirMudarLote([...lt.ids], f, () => desenharRelatorio(res, f)));
+    }
     return;
   }
   const grupos = relAgrupar(f, lista);
@@ -6091,15 +6164,19 @@ function desenharRelatorio(res, f) {
   const clsValor = (v) => (comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : '');
   const fmtV = (v) => fmtBRL(v);
   const totalAbs = grupos.reduce((s, g) => s + Math.abs(g.total), 0) || 1;
-  const ordenada = [...lista].sort(f.ordem === 'valor' ? (a, b) => b.valor - a.valor : (a, b) => String(b.data).localeCompare(String(a.data)));
+  const ordenada = [...lista].sort(f.ordem === 'valor' ? (a, b) => relValor(f, b) - relValor(f, a) : (a, b) => String(b.data).localeCompare(String(a.data)));
+  // Mudar em lote: com a seleção ligada, cada transação ganha uma caixinha (fica marcada entre as buscas)
+  const lote = S.relLote || (S.relLote = { ligado: false, ids: new Set() });
   const linhaLanc = (l) => {
     const c = classePorId(l.classe_id), conta = contaPorId(l.categoria_id), v = relValor(f, l);
-    return `<button type="button" class="rel-item" data-id="${l.id}">
+    const tag = lote.ligado ? 'label' : 'button type="button"';
+    return `<${tag} class="rel-item ${lote.ligado ? 'com-sel' : ''}" data-id="${l.id}">
+      ${lote.ligado ? `<input type="checkbox" data-sel-id="${l.id}" ${lote.ids.has(l.id) ? 'checked' : ''} aria-label="Selecionar ${esc(l.descricao || '')}">` : ''}
       ${l.destino === 'transferencia' ? `<span class="ic-cat transf mini">${mi('swap_horiz')}</span>` : iconeCat(c ? raizClasse(c) : null, 'mini')}
       <span class="rel-item-txt"><b title="${esc(l.descricao)}">${esc(l.descricao || '(sem descrição)')}</b>
-        <small>${fmtDia(l.data)}/${String(l.data).slice(2, 4)} · ${esc(conta?.banco || conta?.nome || '')}${c ? ` · ${esc(nomeClasse(c))}` : ''}${f.tipo === 'todas' ? ` · ${relTipoDe(l)}` : ''}</small></span>
+        <small>${fmtDia(l.data)}/${String(l.data).slice(2, 4)} · ${esc(conta?.banco || conta?.nome || '')}${c ? ` · ${esc(nomeClasse(c))}` : l.destino === 'despesa' || l.destino === 'receita' ? ' · sem categoria' : ''}${f.tipo === 'todas' ? ` · ${relTipoDe(l)}` : ''}${lote.ligado && l.escopo ? ` · ${LADO[l.escopo] || ''}` : ''}</small></span>
       <span class="rel-item-v ${comSinal ? cls(v) : f.tipo === 'receitas' ? 'pos' : ''}">${fmtV(v)}</span>
-    </button>`;
+    </${lote.ligado ? 'label' : 'button'}>`;
   };
   const tempo = f.grupo === 'mes' || f.grupo === 'dia';
   res.innerHTML = `
@@ -6126,7 +6203,8 @@ function desenharRelatorio(res, f) {
               <span class="rel-g-v"><b class="${clsValor(g.total)}">${fmtV(g.total)}</b><small>${Math.round((Math.abs(g.total) / totalAbs) * 100)}%</small></span>
               ${mi('expand_more')}
             </summary>
-            <div class="rel-g-itens">${g.itens.sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 60).map(linhaLanc).join('')}
+            <div class="rel-g-itens">${lote.ligado ? `<button type="button" class="btn pequeno rel-sel-grupo" data-sel-grupo="${i}">${mi('select_all')}<span>Marcar as ${g.qtd} deste grupo</span></button>` : ''}
+              ${g.itens.sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 60).map(linhaLanc).join('')}
               ${g.itens.length > 60 ? `<p class="sub">+ ${g.itens.length - 60} transações — veja todas na lista abaixo.</p>` : ''}</div>
           </details>`).join('')}
         </div>
@@ -6134,9 +6212,18 @@ function desenharRelatorio(res, f) {
       </section>
     </div>
     <section class="card rel-lista-card">
-      <div class="mf-cab"><div><h2>Transações</h2><p class="sub">${lista.length.toLocaleString('pt-BR')} encontradas${lista.length > REL_LIMITE_LISTA ? ` · mostrando ${REL_LIMITE_LISTA}` : ''}. Clique numa para editar.</p></div>
-        <div class="seg" role="group" aria-label="Ordenar">${[['data', 'Mais recentes'], ['valor', 'Maiores valores']].map(([v, t]) => `<button type="button" data-rel-ordem="${v}" class="${f.ordem === v ? 'ativo' : ''}" aria-pressed="${f.ordem === v}">${t}</button>`).join('')}</div>
+      <div class="mf-cab"><div><h2>Transações</h2><p class="sub">${lista.length.toLocaleString('pt-BR')} encontradas${lista.length > REL_LIMITE_LISTA ? ` · mostrando ${REL_LIMITE_LISTA}` : ''}. ${lote.ligado ? 'Marque as que quer mudar.' : 'Clique numa para editar.'}</p></div>
+        <div class="barra-dir">
+          <div class="seg" role="group" aria-label="Ordenar">${[['data', 'Mais recentes'], ['valor', 'Maiores valores']].map(([v, t]) => `<button type="button" data-rel-ordem="${v}" class="${f.ordem === v ? 'ativo' : ''}" aria-pressed="${f.ordem === v}">${t}</button>`).join('')}</div>
+          <button type="button" class="btn ${lote.ligado ? 'ativo' : ''}" data-rel="lote" aria-pressed="${lote.ligado}" title="Selecionar várias transações e trocar a categoria de todas de uma vez">${mi('checklist')}<span>${lote.ligado ? 'Sair da seleção' : 'Mudar em lote'}</span></button>
+        </div>
       </div>
+      ${lote.ligado ? `<div class="rel-lote" role="region" aria-label="Mudar em lote">
+        <span class="rel-lote-n" aria-live="polite"></span>
+        <button type="button" class="btn pequeno" data-lote="todas">${mi('select_all')}<span>Marcar as ${lista.length.toLocaleString('pt-BR')} encontradas</span></button>
+        <button type="button" class="btn pequeno fantasma" data-lote="nenhuma">Desmarcar</button>
+        <button type="button" class="btn primario" data-lote="mudar">${mi('sell')}<span>Mudar categoria</span></button>
+      </div>` : ''}
       <div class="rel-lista">${ordenada.slice(0, REL_LIMITE_LISTA).map(linhaLanc).join('')}</div>
       ${lista.length > REL_LIMITE_LISTA ? `<button type="button" class="btn rel-mais" data-rel="mais">Mostrar todas (${lista.length.toLocaleString('pt-BR')})</button>` : ''}
     </section>`;
@@ -6164,12 +6251,196 @@ function desenharRelatorio(res, f) {
   }
   // interações
   const abrir = (id) => { const l = S.data.lancamentos.find((x) => x.id === id); if (!l) return; const [a, m] = String(l.data).split('-').map(Number); abrirLancamento(l, { ano: a, mes: m }); };
-  res.querySelectorAll('.rel-item').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id)));
+  const naLista = new Set(lista.map((l) => l.id));
+  const contarSel = () => {
+    const el = res.querySelector('.rel-lote-n');
+    if (!el) return;
+    const n = lote.ids.size, fora = [...lote.ids].filter((id) => !naLista.has(id)).length;
+    el.innerHTML = `<b>${n.toLocaleString('pt-BR')}</b> ${n === 1 ? 'selecionada' : 'selecionadas'}${fora ? ` <small>(${fora} de outra busca)</small>` : ''}`;
+    res.querySelector('[data-lote="mudar"]').disabled = !n;
+  };
+  const ligarItens = (raiz) => raiz.querySelectorAll('.rel-item').forEach((b) => {
+    if (!lote.ligado) { b.addEventListener('click', () => abrir(b.dataset.id)); return; }
+    b.querySelector('[data-sel-id]').addEventListener('change', (e) => {
+      const id = e.target.dataset.selId;
+      if (e.target.checked) lote.ids.add(id); else lote.ids.delete(id);
+      // a mesma transação aparece no resumo e na lista: as duas caixinhas andam juntas
+      res.querySelectorAll(`[data-sel-id="${id}"]`).forEach((x) => { x.checked = e.target.checked; });
+      contarSel();
+    });
+  });
+  ligarItens(res);
+  const marcar = (ids, sim) => {
+    for (const id of ids) { if (sim) lote.ids.add(id); else lote.ids.delete(id); }
+    res.querySelectorAll('[data-sel-id]').forEach((x) => { x.checked = lote.ids.has(x.dataset.selId); });
+    contarSel();
+  };
+  res.querySelector('[data-rel="lote"]').addEventListener('click', () => { lote.ligado = !lote.ligado; if (!lote.ligado) lote.ids.clear(); desenharRelatorio(res, f); });
+  res.querySelector('[data-lote="todas"]')?.addEventListener('click', () => marcar(lista.map((l) => l.id), true));
+  res.querySelector('[data-lote="nenhuma"]')?.addEventListener('click', () => marcar([...lote.ids], false));
+  res.querySelectorAll('[data-sel-grupo]').forEach((b) => b.addEventListener('click', () => marcar(grupos[Number(b.dataset.selGrupo)].itens.map((l) => l.id), true)));
+  res.querySelector('[data-lote="mudar"]')?.addEventListener('click', () => abrirMudarLote([...lote.ids], f, () => desenharRelatorio(res, f)));
+  contarSel();
   res.querySelectorAll('[data-rel-ordem]').forEach((b) => b.addEventListener('click', () => { f.ordem = b.dataset.relOrdem; salvarRel(); desenharRelatorio(res, f); }));
   res.querySelector('[data-rel="mais"]')?.addEventListener('click', (e) => {
     res.querySelector('.rel-lista').innerHTML = ordenada.map(linhaLanc).join('');
-    res.querySelectorAll('.rel-lista .rel-item').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.id)));
+    ligarItens(res.querySelector('.rel-lista'));
     e.currentTarget.remove();
+  });
+}
+
+/**
+ * Mudar em lote: troca a categoria (e o lado) de várias transações de uma vez.
+ * Gastos recebem categoria de gasto e receitas, de receita; transferências ficam de fora.
+ * As regras antigas que pegam essas descrições podem ir junto, para as próximas importações
+ * já entrarem na categoria nova; e dá para criar uma regra nova.
+ */
+function abrirMudarLote(ids, f, depois) {
+  const sel = ids.map((id) => S.data.lancamentos.find((l) => l.id === id)).filter(Boolean);
+  const porTipo = { despesa: sel.filter((l) => l.destino === 'despesa'), receita: sel.filter((l) => l.destino === 'receita') };
+  const fora = sel.length - porTipo.despesa.length - porTipo.receita.length;
+  if (!porTipo.despesa.length && !porTipo.receita.length) { toast('Só gastos e receitas têm categoria. As selecionadas são transferências ou rendimentos.', 'erro'); return; }
+  // texto da regra: a busca digitada ou, se todas forem da mesma loja/pessoa, o nome dela
+  const bases = new Set(sel.map((l) => regraPadrao(l.descricao)));
+  const textoSugerido = normDesc(f.texto || '').trim() || (bases.size === 1 ? [...bases][0] : '');
+  const n = (x) => x.toLocaleString('pt-BR');
+  const campoTipo = (tipo, rotulo) => (porTipo[tipo].length ? `<label class="campo"><span>${rotulo} (${n(porTipo[tipo].length)})</span>
+    <select name="classe_${tipo}">${opcoesClasses(tipo, '', '— não mudar —')}<option value="__tirar">Tirar a categoria (volta para Classificar)</option></select></label>` : '');
+  const dlg = document.createElement('dialog');
+  dlg.className = 'editor';
+  dlg.innerHTML = `<form method="dialog">
+    <header><h2>Mudar ${n(sel.length)} ${sel.length === 1 ? 'transação' : 'transações'}</h2></header>
+    <div class="corpo">
+      <p class="sub">${[porTipo.despesa.length ? `${n(porTipo.despesa.length)} ${porTipo.despesa.length === 1 ? 'gasto' : 'gastos'}` : '', porTipo.receita.length ? `${n(porTipo.receita.length)} ${porTipo.receita.length === 1 ? 'receita' : 'receitas'}` : ''].filter(Boolean).join(' e ')}${fora ? ` · ${n(fora)} ${fora === 1 ? 'transferência ou rendimento fica' : 'transferências ou rendimentos ficam'} como está` : ''}.</p>
+      ${campoTipo('despesa', 'Nova categoria dos gastos')}
+      ${campoTipo('receita', 'Nova categoria das receitas')}
+      <div class="campo"><span>Pessoal ou empresa</span><div class="seg" role="radiogroup" aria-label="Pessoal ou empresa">
+        ${[['manter', 'Manter como está'], ['padrao', 'Padrão da categoria'], ['pessoal', 'Pessoal'], ['empresa', 'Empresa']].map(([v, t]) =>
+          `<label><input type="radio" name="lado" value="${v}" ${v === 'manter' ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
+      <label class="check-linha"><input type="checkbox" name="lembrar" ${textoSugerido ? 'checked' : ''}> Daqui para frente, classificar assim sempre que a descrição tiver
+        <input class="regra-texto" name="texto" value="${esc(textoSugerido)}" aria-label="Texto da regra"></label>
+      <p class="sub lote-alcance" hidden></p>
+      <label class="check-linha lote-regras" hidden><input type="checkbox" name="regrasVelhas"> <span></span></label>
+    </div>
+    <footer><div class="direita"><button type="button" class="btn" data-a="cancelar">Cancelar</button>
+      <button type="submit" class="btn primario">Mudar</button></div></footer>
+  </form>`;
+  document.body.appendChild(dlg);
+  const form = dlg.querySelector('form');
+  const fechar = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('close', () => dlg.remove());
+  form.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
+  // regras antigas que classificariam estas descrições em outra categoria (a mais específica de cada descrição)
+  const regrasAntigas = (tipo, novo) => {
+    const doTipo = S.data.regras.filter((r) => classePorId(r.classe_id) && tipoDaClasse(classePorId(r.classe_id)) === tipo);
+    const achadas = new Map();
+    for (const l of porTipo[tipo]) { const r = regraPara(l.descricao, doTipo); if (r && r.classe_id !== novo) achadas.set(r.id || r.texto, r); }
+    return [...achadas.values()];
+  };
+  const marcadas = new Set(ids);
+  // transações NÃO marcadas que a regra também pegaria
+  const foraDaSelecao = (texto) => S.data.lancamentos.filter((l) => !marcadas.has(l.id) && porTipo[l.destino]?.length && regraPara(l.descricao, [{ texto }]));
+  const avisoRegras = form.querySelector('.lote-regras');
+  const tiposComCategoria = () => ['despesa', 'receita'].filter((t) => { const v = form[`classe_${t}`]?.value; return porTipo[t].length && v && v !== '__tirar'; });
+  const atualizarAviso = () => {
+    const velhas = tiposComCategoria().flatMap((t) => regrasAntigas(t, form[`classe_${t}`].value));
+    avisoRegras.hidden = !velhas.length;
+    if (velhas.length) {
+      // regra ampla (pega o que não foi marcado): fica desmarcada, para não estragar as outras
+      const ampla = velhas.some((r) => foraDaSelecao(r.texto).length);
+      form.regrasVelhas.checked = !ampla;
+      avisoRegras.querySelector('span').innerHTML = `Mudar também ${velhas.length === 1 ? 'a regra' : 'as regras'} ${velhas.map((r) => `“${esc(r.texto)}”`).join(', ')} para a categoria nova
+        ${ampla ? '<small>(ela também pega transações que você não marcou)</small>' : '<small>(para as próximas importações não voltarem para a antiga)</small>'}`;
+    }
+    // gastos e receitas mudando juntos: uma regra só não serve para os dois tipos
+    const dois = tiposComCategoria().length > 1;
+    form.lembrar.disabled = dois; form.texto.disabled = dois;
+    if (dois) form.lembrar.checked = false;
+    form.lembrar.closest('label').title = dois ? 'Para criar regra, mude os gastos e as receitas separadamente.' : '';
+    atualizarAlcance();
+  };
+  form.querySelectorAll('select').forEach((s) => s.addEventListener('change', atualizarAviso));
+  // A regra vale para as próximas importações: avisa se o texto também pega transações que ficaram desmarcadas
+  const alcance = form.querySelector('.lote-alcance');
+  const atualizarAlcance = () => {
+    const texto = normDesc(form.texto.value).trim();
+    const outras = form.lembrar.checked && texto.length >= 2 ? foraDaSelecao(texto) : [];
+    const exemplos = [...new Set(outras.map((l) => l.descricao))].slice(0, 2);
+    alcance.hidden = !outras.length;
+    alcance.innerHTML = outras.length ? `${mi('info')} “${esc(texto)}” também aparece em ${n(outras.length)} ${outras.length === 1 ? 'transação que você não marcou' : 'transações que você não marcou'}
+      (ex.: ${exemplos.map((d) => `“${esc(d)}”`).join(', ')}). Elas não mudam agora, mas as próximas assim vão entrar nesta categoria. Se não quiser, deixe o texto mais específico.` : '';
+  };
+  form.texto.addEventListener('input', atualizarAlcance);
+  form.lembrar.addEventListener('change', atualizarAlcance);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const escolha = { despesa: form.classe_despesa?.value || '', receita: form.classe_receita?.value || '' };
+    const lado = form.querySelector('[name="lado"]:checked').value;
+    if (!escolha.despesa && !escolha.receita && lado === 'manter') { toast('Escolha a nova categoria ou o lado.', 'erro'); return; }
+    const ok = form.querySelector('[type="submit"]');
+    ok.disabled = true; ok.classList.add('ocupado');
+    try {
+      let feitos = 0; let regrasMudadas = 0;
+      for (const tipo of ['despesa', 'receita']) {
+        const ls = porTipo[tipo];
+        const v = escolha[tipo];
+        if (!ls.length || (!v && lado === 'manter')) continue;
+        const classe = v && v !== '__tirar' ? classePorId(v) : null;
+        // um envio por (categoria, lado), como em Classificar
+        const blocos = new Map();
+        for (const l of ls) {
+          const classe_id = v === '__tirar' ? null : (v || l.classe_id || null);
+          const c = classe || classePorId(classe_id);
+          const escopo = lado === 'pessoal' || lado === 'empresa' ? lado : lado === 'padrao' ? (c?.escopo_padrao || raizClasse(c)?.escopo_padrao || l.escopo || 'pessoal') : (l.escopo || 'pessoal');
+          const k = `${classe_id || ''}|${escopo}`;
+          if (!blocos.has(k)) blocos.set(k, { mudanca: { classe_id, escopo }, ids: [] });
+          blocos.get(k).ids.push(l.id);
+        }
+        for (const { mudanca, ids: grupo } of blocos.values()) {
+          const salvos = await S.store.atualizarLancamentos(grupo, mudanca);
+          for (const s of salvos) {
+            const i = S.data.lancamentos.findIndex((x) => x.id === s.id);
+            if (i >= 0) S.data.lancamentos[i] = { ...S.data.lancamentos[i], ...s };
+          }
+          feitos += grupo.length;
+        }
+        if (classe) {
+          for (const r of form.regrasVelhas.checked ? regrasAntigas(tipo, classe.id) : []) {
+            const salvo = await S.store.saveRegra({ ...r, classe_id: classe.id, escopo: lado === 'padrao' ? null : lado === 'pessoal' || lado === 'empresa' ? lado : r.escopo || null });
+            const i = S.data.regras.findIndex((x) => x.texto === salvo.texto);
+            if (i >= 0) S.data.regras[i] = salvo; else S.data.regras.push(salvo);
+            regrasMudadas++;
+          }
+          const texto = normDesc(form.texto.value).trim();
+          if (form.lembrar.checked && !form.lembrar.disabled && tiposComCategoria().length === 1 && texto.length >= 2) {
+            const salvo = await S.store.saveRegra({ perfil_id: S.perfilId, texto, classe_id: classe.id, escopo: lado === 'pessoal' || lado === 'empresa' ? lado : null });
+            const i = S.data.regras.findIndex((x) => x.texto === salvo.texto);
+            if (i >= 0) S.data.regras[i] = salvo; else S.data.regras.push(salvo);
+            regrasMudadas++;
+          }
+        }
+      }
+      // trocar de A para B não muda a quantidade de classificados: o classificador precisa ser remontado
+      cacheClassificador = { chave: '', c: null };
+      S.relLote.ids.clear();
+      atualizarBadgeClassificar();
+      fechar();
+      toast(`${n(feitos)} ${feitos === 1 ? 'transação mudada' : 'transações mudadas'}${regrasMudadas ? ` · ${regrasMudadas} ${regrasMudadas === 1 ? 'regra salva' : 'regras salvas'}` : ''}.`);
+      depois?.();
+    } catch (ex) { ok.disabled = false; ok.classList.remove('ocupado'); toast(ex.message, 'erro'); }
+  });
+  dlg.showModal();
+  atualizarAviso();
+}
+
+/** Atualiza o contador de "Classificar" no menu sem redesenhar a tela. */
+function atualizarBadgeClassificar() {
+  const pendentes = ehControle() ? semClasse(S.data.lancamentos).length + conferir().length : 0;
+  document.querySelectorAll('a[href^="#/classificar"]').forEach((a) => {
+    let b = a.querySelector('.badge');
+    if (!pendentes) { b?.remove(); return; }
+    if (!b) { b = document.createElement('b'); b.className = 'badge'; a.appendChild(b); }
+    b.textContent = pendentes > 99 ? '99+' : String(pendentes);
   });
 }
 
@@ -6500,15 +6771,15 @@ function renderAjustes(main) {
       try {
         const salvo = await S.store.saveCategoria({ ...cat, ...mud });
         Object.assign(cat, salvo);
-      } catch (e) { toast(e.message, 'erro'); }
+        return true;
+      } catch (e) { toast(e.message, 'erro'); return false; }
     };
     row.querySelector('[name="nome"]').addEventListener('change', async (e) => {
       const nome = e.target.value.trim();
       if (!nome) { e.target.value = cat.nome; return; }
-      await salvarCat({ nome });
-      toast('Nome atualizado.');
+      if (await salvarCat({ nome })) toast('Nome atualizado.');
     });
-    row.querySelector('[name="tipo"]').addEventListener('change', async (e) => { await salvarCat({ tipo: e.target.value }); toast('Tipo atualizado.'); });
+    row.querySelector('[name="tipo"]').addEventListener('change', async (e) => { if (await salvarCat({ tipo: e.target.value })) toast('Tipo atualizado.'); });
     // Aparência do cartão (banco, titular, cor) — atualiza só a prévia, sem redesenhar a tela
     const atualizarPrevia = () => {
       const prev = row.querySelector('.previa');
@@ -6516,13 +6787,13 @@ function renderAjustes(main) {
     };
     for (const campo of ['banco', 'titular']) {
       row.querySelector(`[name="${campo}"]`).addEventListener('change', async (e) => {
-        await salvarCat({ [campo]: e.target.value.trim() || null });
+        if (!(await salvarCat({ [campo]: e.target.value.trim() || null }))) return;
         atualizarPrevia();
         toast('Cartão atualizado.');
       });
     }
     row.querySelectorAll('[data-estilo]').forEach((b) => b.addEventListener('click', async () => {
-      await salvarCat({ estilo: b.dataset.estilo });
+      if (!(await salvarCat({ estilo: b.dataset.estilo }))) return;
       row.querySelectorAll('[data-estilo]').forEach((x) => { x.classList.toggle('ativo', x === b); x.setAttribute('aria-pressed', String(x === b)); });
       atualizarPrevia();
     }));
@@ -6533,12 +6804,14 @@ function renderAjustes(main) {
         const i = lista.findIndex((x) => x.id === cat.id);
         const j = a === 'up' ? i - 1 : i + 1;
         [lista[i], lista[j]] = [lista[j], lista[i]];
-        for (let k = 0; k < lista.length; k++) {
-          if (lista[k].ordem !== k + 1) {
-            const s = await S.store.saveCategoria({ ...lista[k], ordem: k + 1 });
-            Object.assign(S.data.categorias.find((x) => x.id === lista[k].id), s);
+        try {
+          for (let k = 0; k < lista.length; k++) {
+            if (lista[k].ordem !== k + 1) {
+              const s = await S.store.saveCategoria({ ...lista[k], ordem: k + 1 });
+              Object.assign(S.data.categorias.find((x) => x.id === lista[k].id), s);
+            }
           }
-        }
+        } catch (e) { toast(e.message, 'erro'); }
       } else if (a === 'ativo') {
         await salvarCat({ ativo: cat.ativo === false });
       } else if (a === 'del') {
