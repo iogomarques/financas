@@ -352,8 +352,10 @@ function lerFatura(linhas) {
         parcelas: parcela && parcelas && parcelas >= 2 && parcela <= parcelas ? parcelas : null,
         portador: `${cartao.curto} ${cartao.final}`,
         chave: null,
-        // estorno de compra: valor negativo no meio das despesas (o pagamento da fatura fica em "Pagamento e Demais Créditos")
-        estorno: valorPdf < 0 && (secao !== 'creditos' || /estorno|devolu[cç]|devolvid|cancelamento|reembols|ressarc/i.test(md[3])), // mesma regra de RE_ESTORNO (classes.js)
+        // estorno de compra: valor negativo no meio das despesas, ou crédito de loja em "Pagamento e Demais Créditos"
+        // (ex.: "AIRBNB PAGAM*AIRBNB" devolvido). Lá, só o pagamento da fatura não é estorno.
+        estorno: valorPdf < 0 && (secao !== 'creditos' || /estorno|devolu[cç]|devolvid|cancelamento|reembols|ressarc/i.test(md[3]) // mesma regra de RE_ESTORNO (classes.js)
+          || !/pagamento|pagto|pgto|d[eé]b(?:ito)?\.?\s*aut|fatura/i.test(descricaoCheia)),
       });
     }
     return { out, totaisCartao, lidosCartao };

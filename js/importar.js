@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261224143616';
-import { lerExtrato, normDesc } from './extrato.js?v=20261224143616';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261224143616';
+import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261224155108';
+import { lerExtrato, normDesc } from './extrato.js?v=20261224155108';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261224155108';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -374,6 +374,36 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
     ];
     const pares = parearTransferencias(candidatos);
     const corrigirExistentes = [];
+    // Fatura paga por boleto ("PAGAMENTO DE BOLETO BANCO SANTANDER"): saída da conta com o mesmo valor de um
+    // pagamento recebido no cartão (até 5 dias de distância) é pagamento de fatura, não gasto; senão conta duas vezes.
+    const tipoConta = (l) => S.data.categorias.find((c) => c.id === l.categoria_id)?.tipo;
+    const RE_PAG_CARTAO = /fatura|pagamento|pagto|pgto|deb(?:ito)?\.? ?aut/;
+    const dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
+    const pagCartaoLote = linhas.filter((x) => x.conta.tipo === 'credito' && x.l.valor > 0 && !x.l.estorno && RE_PAG_CARTAO.test(normDesc(x.l.descricao)))
+      .map((x) => ({ data: x.l.data, valor: x.l.valor }));
+    // pagamento já no site que tem a saída da conta (transferência) com o mesmo valor já está pago: fica de fora
+    const saidasConta = S.data.lancamentos.filter((l) => tipoConta(l) === 'debito' && l.destino === 'transferencia' && ctx.sentidoDe(l) === 'saida');
+    const jaPago = (l) => saidasConta.some((s) => Math.abs(s.valor - l.valor) < 0.005 && dias(s.data, l.data) <= 5);
+    const pagCartao = [...pagCartaoLote,
+      ...S.data.lancamentos.filter((l) => tipoConta(l) === 'credito' && l.destino === 'transferencia' && ctx.sentidoDe(l) === 'entrada'
+        && RE_PAG_CARTAO.test(normDesc(l.descricao)) && !jaPago(l))
+        .map((l) => ({ data: l.data, valor: l.valor }))];
+    const usados = new Set();
+    // casa com o pagamento de data mais próxima (como em lote.js), cada pagamento só uma vez
+    const pagaFatura = (lista, data, valor) => {
+      let p = null;
+      for (const q of lista) {
+        if (usados.has(q) || Math.abs(q.valor - valor) >= 0.005 || dias(q.data, data) > 5) continue;
+        if (!p || dias(q.data, data) < dias(p.data, data)) p = q;
+      }
+      if (p) usados.add(p);
+      return !!p;
+    };
+    // boletos já no site como gasto que pagaram uma fatura deste lote
+    for (const l of S.data.lancamentos) {
+      if (l.destino === 'despesa' && tipoConta(l) === 'debito' && ctx.sentidoDe(l) === 'saida' && /boleto/.test(normDesc(l.descricao))
+        && pagaFatura(pagCartaoLote, l.data, l.valor)) corrigirExistentes.push(l.id);
+    }
     for (const x of linhas) {
       const { l, conta } = x;
       const saida = l.valor < 0;
@@ -382,15 +412,16 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       const par = pares.get(x.ref);
       if (par?.startsWith('e:')) corrigirExistentes.push(par.slice(2));
       let destino;
-      if (tipoTransf === 'propria' || par) destino = 'transferencia';
+      const boletoFatura = !par && !tipoTransf && conta.tipo === 'debito' && saida && /boleto/.test(desc) && pagaFatura(pagCartao, l.data, -l.valor);
+      if (tipoTransf === 'propria' || par || boletoFatura) destino = 'transferencia';
       else if (tipoTransf === 'fatura') destino = conta.tipo === 'credito' || temCartaoNoMes(conta, l.data) ? 'transferencia' : 'despesa';
       // crédito no cartão: estorno de compra diminui o gasto (despesa que entra); o resto (pagamento recebido) é transferência.
       // Na dúvida fica transferência: um pagamento lido como estorno abateria a fatura inteira das despesas.
-      else if (conta.tipo === 'credito' && !saida) destino = (l.estorno || RE_ESTORNO.test(desc)) && !/pagamento|pagto|pgto/.test(desc) ? 'despesa' : 'transferencia';
+      else if (conta.tipo === 'credito' && !saida) destino = (l.estorno || RE_ESTORNO.test(desc)) && !/pagamento|pagto|pgto|deb(?:ito)?\.? ?aut/.test(desc) ? 'despesa' : 'transferencia';
       else if (saida) destino = 'despesa';
       else destino = /remuneracao|rendimento|juros sobre/.test(desc) ? 'rendimento' : 'receita';
       x.destino = destino;
-      x.motivo = par ? 'par' : tipoTransf;
+      x.motivo = par ? 'par' : boletoFatura ? 'fatura' : tipoTransf;
       const escopoConta = conta.subtipo === 'empresa' ? 'empresa' : 'pessoal';
       const tipoClasse = ctx.tipoClasseDe(destino);
       x.escopo = escopoConta;
