@@ -1,14 +1,14 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224171412';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224171412';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224171412';
-import { lerPlanilha } from './importer.js?v=20261224171412';
-import { normDesc } from './extrato.js?v=20261224171412';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224171412';
-import { ILUSTRA } from './ilustra.js?v=20261224171412';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224171412';
-import { CORES_CATEGORIA } from './icones.js?v=20261224171412';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224171412';
-import { abrirImportacaoLote } from './importar.js?v=20261224171412';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224172317';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224172317';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224172317';
+import { lerPlanilha } from './importer.js?v=20261224172317';
+import { normDesc } from './extrato.js?v=20261224172317';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224172317';
+import { ILUSTRA } from './ilustra.js?v=20261224172317';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224172317';
+import { CORES_CATEGORIA } from './icones.js?v=20261224172317';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224172317';
+import { abrirImportacaoLote } from './importar.js?v=20261224172317';
 
 const app = document.getElementById('app');
 const S = {

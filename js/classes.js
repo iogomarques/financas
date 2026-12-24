@@ -3,7 +3,7 @@
 // Separação pessoal × empresa é por LANÇAMENTO (não por conta): a mesma conta pode ter os dois.
 // Ordem para decidir o lado de um lançamento:
 //   1. lado escolhido na regra  →  2. lado padrão da categoria  →  3. o que já estava no lançamento
-import { normDesc } from './extrato.js?v=20261224171412';
+import { normDesc } from './extrato.js?v=20261224172317';
 
 /** Sugestões para começar: [nome, cor, lado padrão ('empresa' | 'pessoal' | null = depende)] */
 export const CLASSES_SUGERIDAS = [
@@ -90,6 +90,11 @@ export function detectarTransferencia(descricao, meusNomes = []) {
   // aplicação/resgate automáticos (ex.: "APLICACAO CONTAMAX", "RESGATE CONTAMAX AUTOMATICO"): o dinheiro só
   // vai para a aplicação da própria conta e volta — não é gasto nem receita
   if (/mesma titularidade|entre contas|transf(erencia)? (entre )?(contas )?propria|aplicacao automatica|resgate automatico|contamax|resgate .{0,20}automatico|aplic(acao)?\.? (automatica|contamax)/.test(n)) return 'propria';
+  // aplicações guardadas e resgatadas (CDB/RDB, LCI/LCA, poupança, tesouro) e título de capitalização
+  // (débito mensal e resgate): é o dinheiro da pessoa indo e voltando, não gasto nem receita
+  // (prêmio ou sorteio da capitalização continua receita)
+  if (/\b(resgate|resg|aplicacao|aplic|apl)\.? (?:de |da |do |em |na |no )?(cdb|rdb|lci|lca|poupanca|tesouro)\b/.test(n)
+    || (/\bcapitalizacao\b/.test(n) && !/premio|sorteio/.test(n))) return 'propria';
   for (const nome of meusNomes) {
     const m = normDesc(nome).trim();
     if (m.length >= 4 && n.includes(m)) return 'propria';
