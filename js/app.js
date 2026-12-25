@@ -1,15 +1,15 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224193008';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224193008';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224193008';
-import { lerPlanilha } from './importer.js?v=20261224193008';
-import { normDesc } from './extrato.js?v=20261224193008';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224193008';
-import { ILUSTRA } from './ilustra.js?v=20261224193008';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224193008';
-import { CORES_CATEGORIA } from './icones.js?v=20261224193008';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224193008';
-import { baixarPdfRelatorio, imprimirPdfRelatorio } from './relatorio-pdf.js?v=20261224193008';
-import { abrirImportacaoLote } from './importar.js?v=20261224193008';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224214320';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224214320';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224214320';
+import { lerPlanilha } from './importer.js?v=20261224214320';
+import { normDesc } from './extrato.js?v=20261224214320';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224214320';
+import { ILUSTRA } from './ilustra.js?v=20261224214320';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224214320';
+import { CORES_CATEGORIA } from './icones.js?v=20261224214320';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224214320';
+import { baixarPdfRelatorio, imprimirPdfRelatorio } from './relatorio-pdf.js?v=20261224214320';
+import { abrirImportacaoLote } from './importar.js?v=20261224214320';
 
 const app = document.getElementById('app');
 const S = {
@@ -1708,7 +1708,7 @@ function renderLancamentos(main, ano, mes, aba = 'despesas') {
   const filtros = `<div class="filtros-lanc">
     <input type="search" data-f="busca" placeholder="Buscar descrição…" value="${esc(ft.busca)}" aria-label="Buscar">
     <select data-f="conta" aria-label="Conta"><option value="">Todas as contas e cartões (${cats().length})</option>
-      ${[['Contas · débito', (c) => c.tipo !== 'credito'], ['Cartões · crédito', (c) => c.tipo === 'credito']].map(([t, ok]) => {
+      ${[['Contas · débito', (c) => c.tipo !== 'credito' && !ehEmprestimo(c)], ['Cartões · crédito', (c) => c.tipo === 'credito'], ['Empréstimos', ehEmprestimo]].map(([t, ok]) => {
         const l = cats().filter(ok);
         return l.length ? `<optgroup label="${t}">${l.map((c) => `<option value="${c.id}" ${ft.conta === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</optgroup>` : '';
       }).join('')}</select>
@@ -2224,8 +2224,125 @@ function importarExtratos({ ano, mes } = {}) {
 /* ===================================================== contas e saldos */
 // Modo Controle: o saldo de cada conta vem do saldo inicial + entradas − saídas dos lançamentos
 // (inclusive transferências entre as próprias contas). Cartões de crédito não entram no "saldo nas contas".
-const SUBTIPOS = { corrente: 'Conta corrente', empresa: 'Conta empresa', investimento: 'Investimento', poupanca: 'Poupança', outra: 'Outra conta' };
-const contasBancarias = () => cats().filter((c) => c.tipo === 'debito' && c.ativo !== false);
+const SUBTIPOS = { corrente: 'Conta corrente', empresa: 'Conta empresa', investimento: 'Investimento', poupanca: 'Poupança', emprestimo: 'Empréstimo / financiamento', outra: 'Outra conta' };
+// Empréstimo/financiamento é uma conta de DÍVIDA: o dinheiro liberado sai dela (transferência para a conta corrente),
+// cada prestação volta para ela (transferência que abate a dívida) e os juros entram como despesa nela. O saldo fica
+// negativo (= quanto ainda deve) e não entra no "saldo nas contas".
+const ehEmprestimo = (c) => c?.subtipo === 'emprestimo';
+const contasBancarias = () => cats().filter((c) => c.tipo === 'debito' && c.ativo !== false && !ehEmprestimo(c));
+const contasEmprestimo = () => cats().filter((c) => c.tipo === 'debito' && c.ativo !== false && ehEmprestimo(c));
+// Contrato (guardado na própria conta, coluna "contrato"): { valor, taxa (% ao mês), prazo (meses), parcela,
+// primeiro (1º vencimento AAAA-MM-DD), sistema ('price' = parcela fixa | 'sac' = amortização fixa), conta (id da conta que paga) }
+const RE_PRESTACAO = /\bprestacao hab\b|\bdeb(ito)? prestacao (hab|emp|fin)|prestacao (de |do )?(emprestimo|financiamento)|parcela (de |do )?(emprestimo|financiamento)/;
+const RE_LIBERACAO = /\bcred(ito)? hab\b|liberacao (de |do )?(credito|emprestimo|financiamento)/;
+const r2 = (v) => Math.round(v * 100) / 100;
+/** Tabela de evolução do contrato: para cada parcela, vencimento, juros, amortização e saldo devedor depois dela. */
+function tabelaEmprestimo(ct) {
+  if (!ct || !(Number(ct.valor) > 0) || !(Number(ct.prazo) > 0) || !ct.primeiro) return [];
+  const r = Number(ct.taxa || 0) / 100, n = Math.round(Number(ct.prazo)), valor = Number(ct.valor);
+  const pmt = Number(ct.parcela) || (r ? valor * r / (1 - (1 + r) ** -n) : valor / n);
+  const [a0, m0, d0] = ct.primeiro.split('-').map(Number);
+  const linhas = [];
+  let saldo = valor;
+  for (let k = 1; k <= n; k++) {
+    const juros = r2(saldo * r);
+    let amort = ct.sistema === 'sac' ? r2(valor / n) : r2(pmt - juros);
+    if (k === n || amort > saldo) amort = r2(saldo);
+    saldo = r2(saldo - amort);
+    const mi = m0 - 1 + k - 1, ano = a0 + Math.floor(mi / 12), mes = (mi % 12) + 1;
+    const venc = `${ano}-${pad2(mes)}-${pad2(Math.min(d0, new Date(ano, mes, 0).getDate()))}`;
+    linhas.push({ n: k, venc, juros, amort, parcela: r2(juros + amort), saldo });
+  }
+  return linhas;
+}
+/** Prestações já debitadas na conta que paga o empréstimo (pelo nome no extrato), em ordem de data. */
+function prestacoesPagas(c, ate = '9999-12-31') {
+  const pag = c.contrato?.conta && contaPorId(c.contrato.conta);
+  if (!pag) return [];
+  return S.data.lancamentos.filter((l) => l.categoria_id === pag.id && l.data >= (c.saldo_desde || '0000-00-00') && l.data <= ate
+    && sentidoDe(l) === 'saida' && RE_PRESTACAO.test(normDesc(l.descricao))).sort((a, b) => a.data.localeCompare(b.data));
+}
+/** Lançamentos que faltam na conta do empréstimo para espelhar o extrato da conta que paga: a liberação do dinheiro
+    e, para cada prestação, o abatimento (transferência) e os juros do mês pela tabela do contrato (despesa). */
+function pendentesEmprestimo(c) {
+  const ct = c.contrato, pag = ct?.conta && contaPorId(ct.conta);
+  if (!pag) return [];
+  const doEmp = new Set(S.data.lancamentos.filter((l) => l.categoria_id === c.id).map((l) => l.chave));
+  const base = { perfil_id: c.perfil_id, categoria_id: c.id, conta: c.nome, escopo: 'pessoal', origem: 'manual', recorrencia: null, parcela: null, parcelas: null, portador: null, classe_id: null };
+  const novos = [];
+  const lib = S.data.lancamentos.find((l) => l.categoria_id === pag.id && l.data >= (c.saldo_desde || '0000-00-00') && sentidoDe(l) === 'entrada' && RE_LIBERACAO.test(normDesc(l.descricao)));
+  const chLib = `emp:${c.id}:lib`;
+  if (lib && !doEmp.has(chLib) && !(Number(c.saldo_inicial) < 0)) novos.push({ ...base, data: lib.data, descricao: 'Liberação do empréstimo', valor: lib.valor, destino: 'transferencia', sentido: 'saida', chave: chLib });
+  const tab = tabelaEmprestimo(ct);
+  const juros = S.data.classes.find((x) => normDesc(x.nome).trim() === 'juros' && x.tipo !== 'receita' && x.ativo !== false);
+  prestacoesPagas(c).forEach((l, i) => {
+    const k = i + 1, row = tab[i], de = tab.length ? `${k}/${tab.length}` : `${k}`;
+    if (!doEmp.has(`emp:${c.id}:p${k}`)) novos.push({ ...base, data: l.data, descricao: `Prestação ${de}`, valor: l.valor, destino: 'transferencia', sentido: 'entrada', chave: `emp:${c.id}:p${k}` });
+    // juros da tabela + o que foi pago a mais (multa/mora): assim o abatimento fica igual ao da tabela
+    const j = row ? r2(row.juros + Math.max(0, l.valor - row.parcela)) : 0;
+    if (j > 0 && !doEmp.has(`emp:${c.id}:j${k}`)) novos.push({ ...base, data: l.data, descricao: `Juros da prestação ${de}`, valor: j, destino: 'despesa', sentido: 'saida', classe_id: juros?.id || null, chave: `emp:${c.id}:j${k}` });
+  });
+  return novos;
+}
+/** Parcelas do contrato que vencem até `ate` e ainda não apareceram no extrato da conta que paga (para o saldo previsto). */
+function parcelasPrevistas(conta, ate) {
+  if (ate < isoHoje()) return 0;
+  let s = 0;
+  for (const c of contasEmprestimo()) {
+    if (c.contrato?.conta !== conta.id) continue;
+    const pagas = prestacoesPagas(c).length;
+    for (const row of tabelaEmprestimo(c.contrato).slice(pagas)) { if (row.venc <= ate) s += row.parcela; else break; }
+  }
+  return r2(s);
+}
+const saldoPrevisto = (c, ate) => r2(saldoConta(c, ate) - parcelasPrevistas(c, ate));
+/** Diferença entre o balanço normal e o "balanço do dia a dia" entre `de` e `ate` (AAAA-MM-DD): soma de volta os gastos
+    pagos com o dinheiro do empréstimo (categoria marcada no contrato, até o valor emprestado) e tira o abatimento das
+    prestações (os juros já são despesa) — como se o empréstimo não existisse e a parcela inteira fosse um gasto do mês.
+    Só uma leitura: os lançamentos não mudam. */
+function ajusteDiaADia(de, ate) {
+  let aj = 0;
+  const antes = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  for (const c of contasEmprestimo()) {
+    const ct = c.contrato || {}, desde = c.saldo_desde || '0000-00-00';
+    if (ct.classe) {
+      const ids = new Set([ct.classe, ...S.data.classes.filter((x) => x.pai_id === ct.classe).map((x) => x.id)]);
+      const teto = Math.max(Number(ct.valor) || 0, resumoEmprestimo(c, ate).liberado);
+      const gasto = (fim) => Math.min(teto, S.data.lancamentos.reduce((s2, l) => s2 + (l.destino === 'despesa' && ids.has(l.classe_id) && l.data >= desde && l.data <= fim ? valorLiq(l) : 0), 0));
+      aj += gasto(ate) - gasto(antes(de));
+    }
+    for (const l of S.data.lancamentos) {
+      if (l.categoria_id !== c.id || l.data < de || l.data > ate || l.data < desde) continue;
+      if (l.destino === 'despesa') aj += valorLiq(l); // juros: devolvidos aqui e tirados de novo na prestação inteira
+      else if (l.destino === 'transferencia' && sentidoDe(l) === 'entrada') aj -= l.valor;
+    }
+  }
+  return r2(aj);
+}
+/** Resumo de um empréstimo até a data `ate`: quanto foi liberado, pago (amortizado), juros e quanto falta. */
+function resumoEmprestimo(c, ate) {
+  const r = { liberado: Math.max(0, -Number(c.saldo_inicial || 0)), amortizado: 0, juros: 0, pagoMes: 0 };
+  const mesAte = ate.slice(0, 7), desde = c.saldo_desde || '0000-00-00';
+  for (const l of S.data.lancamentos) {
+    if (l.categoria_id !== c.id || l.data < desde || l.data > ate) continue;
+    if (l.destino === 'despesa') r.juros += valorLiq(l);
+    else if (sentidoDe(l) === 'saida') r.liberado += l.valor;
+    else { r.amortizado += l.valor; if (String(l.data).startsWith(mesAte)) r.pagoMes += l.valor; }
+  }
+  // abatido de verdade = prestações − juros (os juros são pagos dentro da prestação)
+  r.abatido = Math.max(0, r.amortizado - r.juros);
+  r.devedor = Math.max(0, -saldoConta(c, ate));
+  r.quitado = r.liberado > 0 ? Math.min(1, r.abatido / r.liberado) : 0;
+  r.tabela = tabelaEmprestimo(c.contrato);
+  r.pagas = c.contrato ? prestacoesPagas(c, ate).length : null;
+  if (r.tabela.length) {
+    r.proxima = r.tabela[r.pagas] || null;
+    r.fim = r.tabela[r.tabela.length - 1].venc;
+    r.jurosFalta = r2(r.tabela.slice(r.pagas).reduce((s2, x) => s2 + x.juros, 0));
+  }
+  r.pendentes = c.contrato ? pendentesEmprestimo(c).length : 0;
+  return r;
+}
 const cartoesCredito = () => cats().filter((c) => c.tipo === 'credito' && c.ativo !== false);
 const isoFim = (ano, mes) => `${ano}-${pad2(mes)}-${pad2(new Date(ano, mes, 0).getDate())}`;
 const comSinal = (l) => (sentidoDe(l) === 'entrada' ? l.valor : -l.valor);
@@ -2767,7 +2884,7 @@ function renderResumo(main, ano, mes) {
   const somaSaldo = (ate) => contas.reduce((s, c) => s + saldoConta(c, ate), 0);
   const sIni = contas.reduce((s, c) => s + saldoConta(c, isoFim(pa.ano, pa.mes), true), 0);
   const sAtual = ehMesAtual ? somaSaldo(hojeIso) : somaSaldo(fimMes);
-  const sPrev = somaSaldo(fimMes);
+  const sPrev = contas.reduce((s, c) => s + saldoPrevisto(c, fimMes), 0); // já tira as parcelas de empréstimo a vencer
 
   const despesas = t.doMes.filter((x) => x.destino === 'despesa').sort((a, b) => b.data.localeCompare(a.data));
   const receitas = t.doMes.filter((x) => x.destino === 'receita' || x.destino === 'rendimento').sort((a, b) => b.data.localeCompare(a.data));
@@ -2832,11 +2949,11 @@ function renderResumo(main, ano, mes) {
     { id: 'visao', col: 'principal', nome: 'Visão geral', desc: 'Saldo, recebido, gasto e balanço', html: () => `<section class="visao-geral">
           <div class="mf-cab mf-cab-secao"><h2 class="secao">Visão geral</h2>${menuQuadro('visao')}</div>
           <div class="vg-grade">
-            <a class="card vg" href="#/contas/${ano}/${mes}" title="Ver as contas"><span class="vg-icone azul">${ICON.banco}</span><div><strong>${fmtBRL(t.saldo)}</strong><span>Saldo nas contas</span>${chipVariacao(t.saldo, tAnt.saldo)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/contas/${ano}/${mes}" title="Ver as contas"><span class="vg-icone azul">${ICON.banco}</span><div><strong>${fmtBRL(t.saldo)}</strong><span>Saldo nas contas</span>${chipVariacao(t.saldo, tAnt.saldo)}${(() => { const ls = contasEmprestimo(); if (!ls.length) return ''; const d = ls.reduce((s2, c) => s2 + resumoEmprestimo(c, fimMes).devedor, 0); return d > 0 ? `<small class="vg-divida">Empréstimos: falta pagar ${fmtBRL(d)}</small>` : ''; })()}</div><i class="vg-seta" aria-hidden="true">›</i></a>
             <a class="card vg" href="#/lancamentos/${ano}/${mes}/receitas" title="Ver as receitas"><span class="vg-icone verde">${ICON.receita}</span><div><strong class="pos">${fmtBRL(t.receitas)}</strong><span>Total recebido</span>${chipVariacao(t.receitas, tAnt.receitas)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
             <a class="card vg" href="#/lancamentos/${ano}/${mes}/despesas" title="Ver as despesas"><span class="vg-icone vermelho">${ICON.despesa}</span><div><strong class="neg">${fmtBRL(t.despesas)}</strong><span>Total gasto</span>${chipVariacao(t.despesas, tAnt.despesas, true)}
               <small class="vg-formas"><span class="tag-forma mini debito">Débito ${fmtBRL(gastoForma.debito)}</span><span class="tag-forma mini credito">Crédito ${fmtBRL(gastoForma.credito)}</span></small></div><i class="vg-seta" aria-hidden="true">›</i></a>
-            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ICON.balanco}</span><div><strong class="${cls(t.balanco)}">${fmtBRL(t.balanco)}</strong><span>Balanço</span>${chipVariacao(t.balanco, tAnt.balanco)}</div><i class="vg-seta" aria-hidden="true">›</i></a>
+            <a class="card vg" href="#/graficos/${ano}/${mes}" title="Ver os gráficos"><span class="vg-icone amarelo">${ICON.balanco}</span><div><strong class="${cls(t.balanco)}">${fmtBRL(t.balanco)}</strong><span>Balanço</span>${chipVariacao(t.balanco, tAnt.balanco)}${(() => { const aj = contasEmprestimo().length ? ajusteDiaADia(`${ano}-${pad2(mes)}-01`, fimMes) : 0; return aj ? `<small class="vg-divida" title="Sem os gastos pagos com o empréstimo e contando a parcela inteira. Os lançamentos não mudam.">Dia a dia (sem o empréstimo): <b class="${cls(t.balanco + aj)}">${fmtBRL(t.balanco + aj)}</b></small>` : ''; })()}</div><i class="vg-seta" aria-hidden="true">›</i></a>
           </div>
         </section>` },
     { id: 'avisos', col: 'principal', nome: 'O que mudou neste mês', desc: 'Avisos de fatura, gastos e parcelas', html: () => blocoAvisos(avisosDoMes(ano, mes, t, tAnt)) },
@@ -2845,7 +2962,7 @@ function renderResumo(main, ano, mes) {
           ${contas.length ? `<div class="mf-lista">
             ${contas.map((c) => {
               const atual = ehMesAtual ? saldoConta(c, hojeIso) : saldoConta(c, fimMes);
-              const prev = saldoConta(c, fimMes);
+              const prev = saldoPrevisto(c, fimMes);
               return `<a class="mf-item" href="#/contas/${ano}/${mes}/${c.id}">${avatarConta(c)}
                 <span class="mf-item-txt"><b>${esc(c.nome)}</b><small>${esc(SUBTIPOS[c.subtipo] || 'Conta')} · Saldo previsto</small></span>
                 <span class="mf-item-val"><b class="${cls(atual) === 'neg' ? 'neg' : ''}">${fmtBRL(atual)}</b><small>${fmtBRL(prev)}</small></span></a>`;
@@ -2970,7 +3087,7 @@ function renderContas(main, ano, mes) {
   const fimMes = isoFim(ano, mes);
   const pa = anterior(ano, mes);
   // Como no Minhas Finanças: saldo no início do mês, saldo de hoje e o previsto para o fim do mês
-  const linhas = contas.map((c) => ({ c, m: movimentoConta(c, ano, mes), ini: saldoConta(c, isoFim(pa.ano, pa.mes), true), atual: saldoConta(c, ehMesAtual ? hojeIso : fimMes), prev: saldoConta(c, fimMes) }));
+  const linhas = contas.map((c) => ({ c, m: movimentoConta(c, ano, mes), ini: saldoConta(c, isoFim(pa.ano, pa.mes), true), atual: saldoConta(c, ehMesAtual ? hojeIso : fimMes), prev: saldoPrevisto(c, fimMes) }));
   const soma = (f) => linhas.reduce((s, x) => s + f(x), 0);
   const recEf = soma((x) => x.m.receitas), despEf = soma((x) => x.m.despesas);
 
@@ -2990,6 +3107,7 @@ function renderContas(main, ano, mes) {
       </table></div>
       <p class="hint">Clique numa conta para ver o extrato dela. Transferências entre as suas contas não contam como receita nem despesa.</p>
     </section>
+    ${blocoEmprestimos(ano, mes, soma((x) => x.atual))}
     <div class="mf-rodape">
       <span><i class="ponto pos"></i> Receitas: <b>${fmtBRL(recEf)}</b></span>
       <span><i class="ponto neg"></i> Despesas: <b>${fmtBRL(despEf)}</b></span>
@@ -3003,6 +3121,51 @@ function renderContas(main, ano, mes) {
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === tr) abrir(); });
   });
   main.querySelectorAll('[data-ajustar]').forEach((b) => b.addEventListener('click', () => abrirConta(contaPorId(b.dataset.ajustar))));
+  main.querySelectorAll('[data-emp-lancar]').forEach((b) => b.addEventListener('click', async () => {
+    const c = contaPorId(b.dataset.empLancar);
+    const lista = pendentesEmprestimo(c);
+    b.disabled = true;
+    try {
+      const novos = await S.store.importarLancamentos(lista);
+      S.data.lancamentos.push(...novos);
+      toast(`${novos.length} movimento(s) lançado(s) no empréstimo.`);
+      render();
+    } catch (e) { toast('Erro ao lançar: ' + e.message, 'erro'); b.disabled = false; }
+  }));
+  main.querySelectorAll('[data-emprestimo]').forEach((el) => el.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    location.hash = `#/contas/${ano}/${mes}/${el.dataset.emprestimo}`;
+  }));
+}
+
+/** Tela Contas: empréstimos e financiamentos (dívidas), separados do saldo das contas. */
+function blocoEmprestimos(ano, mes, saldoContas) {
+  const lista = contasEmprestimo();
+  if (!lista.length) return '';
+  const ate = isoHoje().startsWith(`${ano}-${pad2(mes)}`) ? isoHoje() : isoFim(ano, mes);
+  const itens = lista.map((c) => ({ c, r: resumoEmprestimo(c, ate) }));
+  const divida = itens.reduce((s2, x) => s2 + x.r.devedor, 0);
+  return `<section class="card emp-card">
+      ${tituloCard('Empréstimos e financiamentos', 'Quanto ainda deve. Não entra no saldo das contas.', 'cofre')}
+      ${itens.map(({ c, r }) => `<div class="emp-item clicavel" data-emprestimo="${c.id}" tabindex="0">
+        <div class="emp-topo">${avatarConta(c)}<span class="emp-nome"><b>${esc(c.nome)}</b><small>${esc(c.banco ? `${c.banco} · ` : '')}Empréstimo</small></span>
+          <span class="emp-devedor"><small>Falta pagar</small><b class="neg">${fmtBRL(r.devedor)}</b></span>
+          <button type="button" class="mf-ic" data-ajustar="${c.id}" title="Ajustar" aria-label="Ajustar ${esc(c.nome)}">${ICON.pontos}</button></div>
+        <div class="emp-barra" role="img" aria-label="${Math.round(r.quitado * 100)}% pago"><i style="width:${(r.quitado * 100).toFixed(1)}%"></i></div>
+        <dl class="emp-nums">
+          <div><dt>Pegou</dt><dd>${fmtBRL(r.liberado)}</dd></div>
+          <div><dt>Prestações pagas</dt><dd>${fmtBRL(r.amortizado)}${r.tabela.length ? ` <small>(${r.pagas} de ${r.tabela.length})</small>` : ''}</dd></div>
+          <div><dt>Abateu da dívida</dt><dd>${fmtBRL(r.abatido)} <small>(${Math.round(r.quitado * 100)}%)</small></dd></div>
+          <div><dt>Juros pagos</dt><dd>${fmtBRL(r.juros)}${r.jurosFalta !== undefined ? ` <small>· faltam ${fmtBRL(r.jurosFalta)}</small>` : ''}</dd></div>
+        </dl>
+        ${r.tabela.length ? `<p class="emp-prox">${r.proxima ? `Próxima: <b>parcela ${r.proxima.n} de ${r.tabela.length}</b> em ${fmtDia(r.proxima.venc)}/${r.proxima.venc.slice(0, 4)} · <b>${fmtBRL(r.proxima.parcela)}</b> (${fmtBRL(r.proxima.juros)} de juros) · ` : 'Contrato quitado · '}última em ${MESES_CURTO[Number(r.fim.slice(5, 7)) - 1].toLowerCase()}/${r.fim.slice(0, 4)}</p>`
+          : '<p class="emp-prox">Preencha os dados do contrato (⋯) para o site dividir cada prestação em juros e abatimento.</p>'}
+        ${r.pendentes ? `<button type="button" class="btn primario emp-lancar" data-emp-lancar="${c.id}">Lançar ${r.pendentes === 1 ? '1 movimento' : `${r.pendentes} movimentos`} do extrato no empréstimo</button>` : ''}
+        </div>`).join('')}
+      <div class="emp-patrimonio"><span>Saldo nas contas <b>${fmtBRL(saldoContas)}</b></span><span>− Empréstimos <b class="neg">${fmtBRL(divida)}</b></span>
+        <span class="total">= Patrimônio líquido <b class="${saldoContas - divida < 0 ? 'neg' : ''}">${fmtBRL(saldoContas - divida)}</b></span></div>
+      <p class="hint">O dinheiro liberado é uma <b>transferência</b> do empréstimo para a conta; cada prestação volta para o empréstimo e a parte de <b>juros</b> (pela tabela do contrato) entra como despesa. Assim o gasto feito com o empréstimo não é contado duas vezes e o "falta pagar" fica igual ao do banco.</p>
+    </section>`;
 }
 
 /** Opções de modelo do cartão: os cartões de verdade do banco primeiro, depois os de outros bancos,
@@ -3062,6 +3225,7 @@ function abrirModeloCartao(cat) {
 /** Ajustar uma conta: tipo e saldo inicial (contas) ou limite e datas da fatura (cartões). */
 function abrirConta(cat) {
   const credito = cat.tipo === 'credito';
+  const ct = cat.contrato || {};
   const primeiroLanc = S.data.lancamentos.filter((l) => l.categoria_id === cat.id).map((l) => l.data).sort()[0];
   const dlg = document.createElement('dialog');
   dlg.className = 'editor';
@@ -3082,7 +3246,20 @@ function abrirConta(cat) {
             <label class="campo"><span>Saldo inicial</span><input name="saldo_inicial" inputmode="decimal" placeholder="0,00" value="${cat.saldo_inicial !== null && cat.saldo_inicial !== undefined ? fmtNum(Number(cat.saldo_inicial)) : ''}"></label>
             <label class="campo"><span>Na data</span><input name="saldo_desde" type="date" value="${cat.saldo_desde || primeiroLanc || isoHoje()}"></label>
           </div>
-          <p class="hint">Quanto havia nesta conta no começo do dia escolhido. A partir daí o site soma as entradas e tira as saídas sozinho.</p>`}
+          <p class="hint">Quanto havia nesta conta no começo do dia escolhido. A partir daí o site soma as entradas e tira as saídas sozinho.</p>
+          <fieldset class="emp-contrato" ${ehEmprestimo(cat) ? '' : 'hidden'}><legend>Contrato do empréstimo</legend>
+            <div class="campos-2">
+              <label class="campo"><span>Valor emprestado</span><input name="ct_valor" inputmode="decimal" placeholder="0,00" value="${ct.valor ? fmtNum(Number(ct.valor)) : ''}"></label>
+              <label class="campo"><span>Juros ao mês (%)</span><input name="ct_taxa" inputmode="decimal" placeholder="0,99" value="${ct.taxa !== undefined && ct.taxa !== null ? fmtNum(Number(ct.taxa)) : ''}"></label>
+              <label class="campo"><span>Prazo (meses)</span><input name="ct_prazo" type="number" min="1" max="600" value="${ct.prazo || ''}"></label>
+              <label class="campo"><span>Valor da parcela</span><input name="ct_parcela" inputmode="decimal" placeholder="0,00" value="${ct.parcela ? fmtNum(Number(ct.parcela)) : ''}"></label>
+              <label class="campo"><span>1º vencimento</span><input name="ct_primeiro" type="date" value="${ct.primeiro || ''}"></label>
+              <label class="campo"><span>Sistema</span><select name="ct_sistema"><option value="price" ${ct.sistema !== 'sac' ? 'selected' : ''}>Price (parcela fixa)</option><option value="sac" ${ct.sistema === 'sac' ? 'selected' : ''}>SAC (parcela diminui)</option></select></label>
+            </div>
+            <label class="campo"><span>Gastos pagos com o empréstimo (categoria)</span><select name="ct_classe"><option value="">— nenhum —</option>${S.data.classes.filter((x) => x.tipo !== 'receita' && x.ativo !== false).map((x) => ({ x, nome: (x.pai_id ? `${S.data.classes.find((p) => p.id === x.pai_id)?.nome || ''} › ` : '') + x.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(({ x, nome }) => `<option value="${x.id}" ${ct.classe === x.id ? 'selected' : ''}>${esc(nome)}</option>`).join('')}</select></label>
+            <label class="campo"><span>Conta que paga as parcelas</span><select name="ct_conta"><option value="">—</option>${contasBancarias().map((x) => `<option value="${x.id}" ${ct.conta === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
+            <p class="hint">Juros ao ano ÷ 12 (ex.: 11,88% ao ano = 0,99% ao mês). Com esses dados o site divide cada prestação em juros e abatimento, mostra a próxima parcela e tira as parcelas a vencer do saldo previsto. A categoria dos gastos pagos com o empréstimo é usada só no "balanço do dia a dia".</p>
+          </fieldset>`}
       </div>
       <footer><span></span><div class="direita">
         <button type="button" class="btn" data-a="cancelar">Cancelar</button>
@@ -3094,6 +3271,7 @@ function abrirConta(cat) {
   const fechar = () => { dlg.close(); dlg.remove(); };
   form.querySelector('[data-a="cancelar"]').addEventListener('click', fechar);
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); fechar(); });
+  form.subtipo?.addEventListener('change', () => { form.querySelector('.emp-contrato').hidden = form.subtipo.value !== 'emprestimo'; });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -3103,6 +3281,8 @@ function abrirConta(cat) {
         Object.assign(mud, { limite: num('limite'), dia_fechamento: Number(form.dia_fechamento.value) || null, dia_vencimento: Number(form.dia_vencimento.value) || null });
       } else {
         Object.assign(mud, { subtipo: form.subtipo.value, saldo_inicial: num('saldo_inicial'), saldo_desde: form.saldo_desde.value || null });
+        mud.contrato = form.subtipo.value === 'emprestimo' ? { valor: num('ct_valor'), taxa: num('ct_taxa'), prazo: Number(form.ct_prazo.value) || null,
+          parcela: num('ct_parcela'), primeiro: form.ct_primeiro.value || null, sistema: form.ct_sistema.value, conta: form.ct_conta.value || null, classe: form.ct_classe.value || null } : null;
       }
       const salvo = await S.store.saveCategoria({ ...cat, ...mud });
       Object.assign(cat, salvo);
@@ -4700,7 +4880,7 @@ function renderConta(main, ano, mes, id) {
           ${mov('call_made', 'var(--neg)', 'Transf. debitadas', tSai)}
           ${mov('north', 'var(--neg)', 'Despesas', desp)}
           <div class="mf-saldo-final"><span>${ehAtual ? 'Saldo atual' : 'Saldo final'}</span><strong class="${saldoHoje < 0 ? 'neg' : ''}">${temSaldo ? fmtBRL(saldoHoje) : '—'}</strong></div>
-          <dl class="mf-fluxo-tab"><div><dt>Saldo previsto (fim do mês)</dt><dd>${temSaldo ? fmtBRL(m.saldoFim) : '—'}</dd></div>
+          <dl class="mf-fluxo-tab"><div><dt>Saldo previsto (fim do mês)</dt><dd>${temSaldo ? fmtBRL(saldoPrevisto(cat, isoFim(ano, mes))) : '—'}</dd></div>
             <div><dt>Resultado do mês (sem o saldo inicial)</dt><dd class="${cls(m.saldoFim - m.saldoInicio)}">${fmtBRL(m.saldoFim - m.saldoInicio)}</dd></div></dl>
           ${!temSaldo ? '<p class="hint aviso-txt">Informe o saldo inicial (lápis acima) para o site calcular o saldo da conta dia a dia.</p>' : ''}
         </section>
@@ -5515,6 +5695,7 @@ function renderAnoResumo(main, ano) {
           <div class="hero-lado">
             <div><span>Receita do ano</span><strong>${fmtBRL(receita)}</strong>${temAnt ? delta(receita, stAnt.receitaTotal, vsAnt) : ''}</div>
             <div><span>Despesas do ano</span><strong>${fmtBRL(st.gastoTotal)}</strong>${temAnt ? delta(st.gastoTotal, stAnt.gastoTotal, vsAnt, true) : ''}</div>
+            ${(() => { const aj = contasEmprestimo().length ? ajusteDiaADia(`${ano}-01-01`, `${ano}-12-31`) : 0; return aj ? `<div title="Sem os gastos pagos com o empréstimo e contando a parcela inteira. Os lançamentos não mudam."><span>Sobra do dia a dia (sem o empréstimo)</span><strong class="${cls(sobra + aj)}">${fmtBRL(sobra + aj)}</strong></div>` : ''; })()}
           </div>
           <div class="ilustra hero-ilustra">${ILUSTRA.carteira}</div>
         </div>
@@ -6225,9 +6406,10 @@ function renderRelatorios(main) {
   const opc = (lista, sel) => lista.map(([v, t]) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${t}</option>`).join('');
   // Contas separadas por forma: débito (contas), crédito (cartões) e investimento
   const gruposConta = [
-    ['debito', 'Contas · débito', 'account_balance', (c) => c.tipo !== 'credito' && c.subtipo !== 'investimento'],
+    ['debito', 'Contas · débito', 'account_balance', (c) => c.tipo !== 'credito' && c.subtipo !== 'investimento' && !ehEmprestimo(c)],
     ['credito', 'Cartões · crédito', 'credit_card', (c) => c.tipo === 'credito'],
     ['invest', 'Investimentos', 'savings', (c) => c.tipo !== 'credito' && c.subtipo === 'investimento'],
+    ['emprest', 'Empréstimos', 'request_quote', (c) => ehEmprestimo(c)],
   ].map(([k, t, ic, ok]) => ({ k, t, ic, l: cats().filter(ok) })).filter((g) => g.l.length);
   const totalContas = cats().length;
   const descConta = (c) => [c.banco, c.tipo === 'credito' ? (c.subtipo === 'empresa' ? 'Cartão empresa' : 'Cartão pessoal') : (SUBTIPOS[c.subtipo] || 'conta')].filter(Boolean).join(' · ');
@@ -6237,7 +6419,7 @@ function renderRelatorios(main) {
       <span><button type="button" class="rel-link" data-rel-marcar-dono="pessoal">Só pessoais</button> · <button type="button" class="rel-link" data-rel-marcar-dono="empresa">Só empresa</button></span></div>` : '')
     + gruposConta.map((g) => `<div class="rel-grupo-conta">
       <div class="rel-sub-linha"><p class="rel-sub">${mi(g.ic)}${g.t} <span class="rel-n">${g.l.length}</span></p>
-        <button type="button" class="rel-link" data-rel-marcar-grupo="${g.k}">Só ${g.k === 'credito' ? 'os cartões' : g.k === 'invest' ? 'investimentos' : 'as contas'}</button></div>
+        <button type="button" class="rel-link" data-rel-marcar-grupo="${g.k}">Só ${g.k === 'credito' ? 'os cartões' : g.k === 'invest' ? 'investimentos' : g.k === 'emprest' ? 'empréstimos' : 'as contas'}</button></div>
       ${g.l.map((c) => `<label><input type="checkbox" data-rel-conta data-grupo="${g.k}" data-dono="${contaEmpresa(c) ? 'empresa' : 'pessoal'}" value="${c.id}" ${f.contas.includes(c.id) ? 'checked' : ''}>${avatarConta(c)}<span>${esc(c.nome)}<small>${esc(descConta(c))}</small></span></label>`).join('')}
     </div>`).join('');
   const raizes = classes().filter((c) => !c.pai_id && c.ativo !== false);

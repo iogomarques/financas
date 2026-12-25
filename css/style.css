@@ -2732,3 +2732,31 @@ button.kpi-pill.kpi-link .kpi-sub { color: var(--accent); }
 .cal-lanc-meta > span:last-child { color: var(--muted); }
 .kpis-linha .kpi-pill.kpi-link strong { white-space: normal; }
 .rel-mov-dica { margin: -.2rem 0 .6rem; font-size: .85rem; }
+/* Contas: empréstimos e financiamentos (dívida, fora do saldo) */
+.emp-card { display: grid; gap: .8rem; }
+.emp-item { display: grid; gap: .55rem; padding: .85rem 1rem; border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }
+.emp-item:hover { outline: 1px solid var(--border); }
+.emp-topo { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.emp-nome { display: grid; flex: 1; min-width: 0; }
+.emp-nome small, .emp-devedor small { color: var(--muted); font-size: .78rem; }
+.emp-devedor { display: grid; justify-items: end; }
+.emp-devedor b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.emp-barra { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--neg) 22%, var(--surface)); overflow: hidden; }
+.emp-barra i { display: block; height: 100%; border-radius: inherit; background: var(--pos); }
+.emp-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem 1rem; margin: 0; }
+.emp-nums div { display: grid; min-width: 0; }
+.emp-nums dt { color: var(--muted); font-size: .74rem; font-weight: 600; }
+.emp-nums dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.emp-nums dd small { color: var(--muted); font-weight: 400; }
+.emp-patrimonio { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; padding-top: .6rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .9rem; }
+.emp-patrimonio b { color: var(--text); font-variant-numeric: tabular-nums; }
+.emp-patrimonio .total { margin-left: auto; }
+.emp-patrimonio .total b { font-size: 1.05rem; }
+.vg-divida { display: block; margin-top: .3rem; color: var(--muted); font-size: .76rem; font-weight: 600; }
+@media (max-width: 700px) { .emp-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .emp-patrimonio .total { margin-left: 0; width: 100%; } }
+.emp-prox { margin: 0; color: var(--muted); font-size: .84rem; }
+.emp-prox b { color: var(--text); }
+.emp-lancar { justify-self: start; }
+.emp-contrato { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .6rem .8rem .2rem; margin: .4rem 0 0; display: grid; gap: .5rem; }
+.emp-contrato legend { padding: 0 .3rem; font-weight: 600; font-size: .85rem; }
+.emp-contrato[hidden] { display: none; }

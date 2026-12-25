@@ -3,7 +3,7 @@
 // Separação pessoal × empresa é por LANÇAMENTO (não por conta): a mesma conta pode ter os dois.
 // Ordem para decidir o lado de um lançamento:
 //   1. lado escolhido na regra  →  2. lado padrão da categoria  →  3. o que já estava no lançamento
-import { normDesc } from './extrato.js?v=20261224193008';
+import { normDesc } from './extrato.js?v=20261224214320';
 
 /** Sugestões para começar: [nome, cor, lado padrão ('empresa' | 'pessoal' | null = depende)] */
 export const CLASSES_SUGERIDAS = [
@@ -90,6 +90,9 @@ export function detectarTransferencia(descricao, meusNomes = []) {
   // aplicação/resgate automáticos (ex.: "APLICACAO CONTAMAX", "RESGATE CONTAMAX AUTOMATICO"): o dinheiro só
   // vai para a aplicação da própria conta e volta — não é gasto nem receita
   if (/mesma titularidade|entre contas|transf(erencia)? (entre )?(contas )?propria|aplicacao automatica|resgate automatico|contamax|resgate .{0,20}automatico|aplic(acao)?\.? (automatica|contamax)/.test(n)) return 'propria';
+  // empréstimo / financiamento: o crédito liberado ("CRED HAB DESBLOQUEADO") e a prestação ("DEBITO PRESTACAO HAB")
+  // movem dinheiro entre a conta e a dívida — não são receita nem despesa (os juros entram à parte, como despesa)
+  if (/\bcred(ito)? hab\b|\bprestacao hab\b|\bdeb(ito)? prestacao (hab|emp|fin)|liberacao (de |do )?(credito|emprestimo|financiamento)|parcela (de |do )?(emprestimo|financiamento)|prestacao (de |do )?(emprestimo|financiamento)/.test(n)) return 'propria';
   // aplicações guardadas e resgatadas (CDB/RDB, LCI/LCA, poupança, tesouro) e título de capitalização
   // (débito mensal e resgate): é o dinheiro da pessoa indo e voltando, não gasto nem receita
   // (prêmio ou sorteio da capitalização continua receita)
