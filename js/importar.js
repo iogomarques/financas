@@ -5,9 +5,9 @@
 //   3. Resumo    — o que entra, o que já estava, transferências entre as contas, o que já sai classificado.
 // A lógica sem tela está em lote.js; a classificação, em classificador.js.
 // `ctx` traz do app.js o estado e as funções de apoio (o app.js é quem chama).
-import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261224214320';
-import { lerExtrato, normDesc } from './extrato.js?v=20261224214320';
-import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261224214320';
+import { palavrasChave, RE_ESTORNO } from './classes.js?v=20261224220444';
+import { lerExtrato, normDesc } from './extrato.js?v=20261224220444';
+import { contaPorNumero, arquivosRepetidos, parearTransferencias, saldoInicialDe, primeiraData, ultimaData } from './lote.js?v=20261224220444';
 
 const FORMATOS = '.pdf,.ofx,.csv,.txt';
 const PARECE_TRANSF = /\bpix\b|\bted\b|\bdoc\b|transf/;
@@ -399,6 +399,41 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       if (p) usados.add(p);
       return !!p;
     };
+    // Nome próprio (Ajustes › Meus nomes, titular, CPF/CNPJ) só é transferência se o outro lado estiver numa conta do
+    // site (mesmo valor ao contrário, até 5 dias). Sem o outro lado, o dinheiro foi para/veio de uma conta que não é
+    // controlada aqui (conta inativa): conta como receita/despesa, para o balanço bater com os extratos.
+    // só contas correntes: ContaMax/aplicações e empréstimo têm espelhos próprios e não são o outro lado de um Pix
+    const contaDoSite = (c) => c?.tipo === 'debito' && c.subtipo !== 'emprestimo' && c.subtipo !== 'investimento';
+    const soPeloNome = (desc) => ctx.detectarTransferencia(desc, nomes) === 'propria' && !ctx.detectarTransferencia(desc, []);
+    // o outro lado precisa parecer Pix/TED entre contas da pessoa (nome próprio ou "entre contas"), nunca CDB,
+    // capitalização, prestação ou fatura, que são movimentos completos sozinhos
+    const RE_ENTRE_CONTAS = /mesma titularidade|entre contas|transf(erencia)? (entre )?(contas )?propria/;
+    const ladoProprio = (desc) => soPeloNome(desc) || RE_ENTRE_CONTAS.test(normDesc(desc));
+    const transfSite = S.data.lancamentos.filter((l) => l.destino === 'transferencia' && contaDoSite(S.data.categorias.find((c) => c.id === l.categoria_id)))
+      .map((l) => ({ id: l.id, conta: l.categoria_id, data: l.data, valor: ctx.sentidoDe(l) === 'entrada' ? l.valor : -l.valor }));
+    // transferência do site que já tem o seu par no site não pode ser "roubada" por um Pix de conta inativa
+    const jaPareada = (l) => transfSite.some((o) => o.id !== l.id && o.conta !== l.conta && Math.abs(o.valor + l.valor) < 0.005 && dias(o.data, l.data) <= 5);
+    const outrosLados = [
+      ...linhas.filter((x) => contaDoSite(x.conta)).map((x) => ({ ref: x.ref, conta: x.conta.id, data: x.l.data, valor: x.l.valor, desc: x.l.descricao })),
+      ...S.data.lancamentos.filter((l) => contaDoSite(S.data.categorias.find((c) => c.id === l.categoria_id)))
+        .map((l) => ({ ref: `e:${l.id}`, id: l.id, conta: l.categoria_id, data: l.data, valor: ctx.sentidoDe(l) === 'entrada' ? l.valor : -l.valor,
+          desc: l.descricao, transf: l.destino === 'transferencia' }))
+        .filter((o) => !(o.transf && jaPareada(o))),
+    ];
+    const ladosUsados = new Set(pares.keys()); // linhas já casadas pelo pareamento normal ficam com o seu par
+    const casados = new Map(); // ref da linha do lote → o lado que já a escolheu (assim os dois lados ficam transferência)
+    const outroLado = (x) => {
+      if (casados.has(x.ref)) return casados.get(x.ref);
+      let melhor = null;
+      for (const o of outrosLados) {
+        if (o.ref === x.ref || o.conta === x.conta.id || ladosUsados.has(o.ref) || Math.abs(o.valor + x.l.valor) >= 0.005) continue;
+        const d = dias(o.data, x.l.data);
+        if (d > 5 || !(ladoProprio(o.desc) || (o.transf && !ctx.detectarTransferencia(o.desc, [])))) continue;
+        if (!melhor || d < dias(melhor.data, x.l.data)) melhor = o;
+      }
+      if (melhor) { ladosUsados.add(melhor.ref); ladosUsados.add(x.ref); casados.set(melhor.ref, { ref: x.ref, transf: true }); }
+      return melhor;
+    };
     // boletos já no site como gasto que pagaram uma fatura deste lote
     for (const l of S.data.lancamentos) {
       if (l.destino === 'despesa' && tipoConta(l) === 'debito' && ctx.sentidoDe(l) === 'saida' && /boleto/.test(normDesc(l.descricao))
@@ -408,8 +443,13 @@ export function abrirImportacaoLote(ctx, { ano, mes } = {}) {
       const { l, conta } = x;
       const saida = l.valor < 0;
       const desc = normDesc(l.descricao);
-      const tipoTransf = ctx.detectarTransferencia(l.descricao, nomes);
+      let tipoTransf = ctx.detectarTransferencia(l.descricao, nomes);
       const par = pares.get(x.ref);
+      if (tipoTransf === 'propria' && !par && contaDoSite(conta) && soPeloNome(l.descricao)) {
+        const o = outroLado(x);
+        if (!o) tipoTransf = null; // conta inativa: receita/despesa
+        else if (o.id && !o.transf) corrigirExistentes.push(o.id);
+      }
       if (par?.startsWith('e:')) corrigirExistentes.push(par.slice(2));
       let destino;
       const boletoFatura = !par && !tipoTransf && conta.tipo === 'debito' && saida && /boleto/.test(desc) && pagaFatura(pagCartao, l.data, -l.valor);

@@ -1,15 +1,15 @@
-import { createStore, PREFS_PADRAO } from './store.js?v=20261224214320';
-import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224214320';
-import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224214320';
-import { lerPlanilha } from './importer.js?v=20261224214320';
-import { normDesc } from './extrato.js?v=20261224214320';
-import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224214320';
-import { ILUSTRA } from './ilustra.js?v=20261224214320';
-import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224214320';
-import { CORES_CATEGORIA } from './icones.js?v=20261224214320';
-import { abrirEditorCategoria } from './editor-categoria.js?v=20261224214320';
-import { baixarPdfRelatorio, imprimirPdfRelatorio } from './relatorio-pdf.js?v=20261224214320';
-import { abrirImportacaoLote } from './importar.js?v=20261224214320';
+import { createStore, PREFS_PADRAO } from './store.js?v=20261224220444';
+import { MESES, MESES_CURTO, indexMeses, linhaMes, linhasDoAno, estatisticas, anosComDados, mesTemDados, aplicarLancamentos } from './calc.js?v=20261224220444';
+import { fmtBRL, fmtNum, fmtPct, esc, parseExpr, toInputText, round2 } from './util.js?v=20261224220444';
+import { lerPlanilha } from './importer.js?v=20261224220444';
+import { normDesc } from './extrato.js?v=20261224220444';
+import { textoBase, regraPara, sugerir, regraPadrao, detectarTransferencia, palavrasChave, mesmaLoja } from './classes.js?v=20261224220444';
+import { ILUSTRA } from './ilustra.js?v=20261224220444';
+import { criarClassificador, MODELO_CATEGORIAS, MODELO_CONTAS } from './classificador.js?v=20261224220444';
+import { CORES_CATEGORIA } from './icones.js?v=20261224220444';
+import { abrirEditorCategoria } from './editor-categoria.js?v=20261224220444';
+import { baixarPdfRelatorio, imprimirPdfRelatorio } from './relatorio-pdf.js?v=20261224220444';
+import { abrirImportacaoLote } from './importar.js?v=20261224220444';
 
 const app = document.getElementById('app');
 const S = {
@@ -312,11 +312,12 @@ function conferirAgora(prefixo = '') {
   for (const l of doMes) {
     if (usados.has(l.id) || l.destino === 'transferencia') continue;
     const t = detectarTransferencia(l.descricao, nomes);
-    if (t === 'propria') {
+    // só pelo nome (Meus nomes) sem o outro lado: dinheiro de/para conta inativa, fica receita/despesa (o par cai no item 1)
+    if (t === 'propria' && detectarTransferencia(l.descricao, [])) {
       problemas.push({
         chave: `propria:${l.id}`, tipo: 'transferencia',
         titulo: `${l.destino === 'receita' ? 'Receita' : DESTINOS[l.destino]} que parece transferência: ${fmtBRL(l.valor)}`,
-        texto: `"${esc(l.descricao)}" em ${fmtDia(l.data)} (${esc(contaDe(l))}) tem o nome de uma conta sua. Se foi entre suas contas, não conta como ${l.destino === 'receita' ? 'receita' : 'gasto'}.`,
+        texto: `"${esc(l.descricao)}" em ${fmtDia(l.data)} (${esc(contaDe(l))}) parece transferência ou aplicação entre suas contas. Se foi, não conta como ${l.destino === 'receita' ? 'receita' : 'gasto'}.`,
         ids: [l.id],
         acoes: [{ rotulo: 'É transferência (não contar)', fazer: () => virarTransferencia([l.id]) }],
       });
